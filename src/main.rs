@@ -52,16 +52,50 @@ fn save_settings(s: &Settings) -> Result<(), String> {
 fn launch_edition(edition: Edition) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        let app = edition.app_name();
-        let script = format!(
-            "$a = Get-StartApps | Where-Object {{ $_.Name -eq '{}' }} | Select-Object -First 1; if (-not $a) {{ exit 2 }}; Start-Process ('shell:AppsFolder\\' + $a.AppID)",
-            app
-        );
+        // O nome da aplicação pode variar entre a versão da Microsoft Store
+        // e a versão clássica. Primeiro tentamos os executáveis conhecidos;
+        // depois procuramos o atalho registado no menu Iniciar.
+        let script = match edition {
+            Edition::Java => r#"
+$paths = @(
+  "$env:ProgramFiles(x86)\\Minecraft Launcher\\MinecraftLauncher.exe",
+  "$env:ProgramFiles\\Minecraft Launcher\\MinecraftLauncher.exe",
+  "$env:LOCALAPPDATA\\Programs\\Minecraft Launcher\\MinecraftLauncher.exe"
+)
+foreach ($p in $paths) {
+  if (Test-Path $p) { Start-Process -FilePath $p; exit 0 }
+}
+$a = Get-StartApps | Where-Object {
+  $_.Name -match 'Minecraft.*Launcher|Launcher.*Minecraft' -or
+  $_.AppID -match 'MinecraftLauncher|4297127D64EC6'
+} | Select-Object -First 1
+if ($a -and $a.AppID) {
+  Start-Process ("shell:AppsFolder\\" + $a.AppID)
+  exit 0
+}
+exit 2
+"#,
+            Edition::Bedrock => r#"
+$a = Get-StartApps | Where-Object {
+  $_.Name -match 'Minecraft for Windows|Minecraft' -or
+  $_.AppID -match 'Minecraft'
+} | Select-Object -First 1
+if ($a -and $a.AppID) {
+  Start-Process ("shell:AppsFolder\\" + $a.AppID)
+  exit 0
+}
+exit 2
+"#,
+        };
         let output = Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &script]).output()
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+            .output()
             .map_err(|e| format!("Erro ao iniciar o PowerShell: {e}"))?;
-        if output.status.success() { Ok(format!("A abrir {}...", edition.label())) }
-        else { Err(format!("{} não foi encontrada. Instala-a pelo site oficial ou Microsoft Store.", edition.label())) }
+        if output.status.success() {
+            Ok(format!("A abrir {}...", edition.label()))
+        } else {
+            Err(format!("{} não foi encontrada. Confirma se está instalada e inicia-a uma vez pelo menu Iniciar.", edition.label()))
+        }
     }
     #[cfg(not(target_os = "windows"))]
     { let _ = edition; Err("A abertura automática está disponível apenas no Windows.".into()) }
@@ -83,9 +117,21 @@ fn open_folder(path: &PathBuf) -> Result<(), String> {
 fn check_java_launcher() -> bool {
     #[cfg(target_os = "windows")]
     {
+        let script = r#"
+$paths = @(
+  "$env:ProgramFiles(x86)\\Minecraft Launcher\\MinecraftLauncher.exe",
+  "$env:ProgramFiles\\Minecraft Launcher\\MinecraftLauncher.exe",
+  "$env:LOCALAPPDATA\\Programs\\Minecraft Launcher\\MinecraftLauncher.exe"
+)
+foreach ($p in $paths) { if (Test-Path $p) { exit 0 } }
+$a = Get-StartApps | Where-Object {
+  $_.Name -match 'Minecraft.*Launcher|Launcher.*Minecraft' -or
+  $_.AppID -match 'MinecraftLauncher|4297127D64EC6'
+} | Select-Object -First 1
+if ($a) { exit 0 } else { exit 1 }
+"#;
         Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command",
-                "if (Get-StartApps | Where-Object { $_.Name -eq 'Minecraft Launcher' }) { exit 0 } else { exit 1 }"])
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .status().map(|s| s.success()).unwrap_or(false)
     }
     #[cfg(not(target_os = "windows"))]
