@@ -9,7 +9,6 @@ const DEVICE_CODE_URL: &str = "https://login.microsoftonline.com/consumers/oauth
 const TOKEN_URL: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
 const XBOX_USER_AUTH: &str = "https://user.auth.xboxlive.com/user/authenticate";
 const XSTS_AUTH: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
-const MC_LOGIN: &str = "https://api.minecraftservices.com/authentication/login_with Xbox";
 const MC_PROFILE: &str = "https://api.minecraftservices.com/minecraft/profile";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -25,7 +24,6 @@ pub struct DeviceLogin {
 #[derive(Debug, Deserialize)]
 struct TokenReply {
     access_token: Option<String>,
-    refresh_token: Option<String>,
     error: Option<String>,
     error_description: Option<String>,
 }
