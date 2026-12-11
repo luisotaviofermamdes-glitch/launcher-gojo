@@ -368,13 +368,12 @@ struct GojoLauncher {
     mod_busy: bool,
     loader_install_receiver: Option<Receiver<Result<String, String>>>,
     loader_installing: bool,
-    loader_versions: Vec<String>,
     active_tab: String,
     loader_versions: Vec<String>,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, loader_versions: Vec::new(), active_tab: "home".into(), loader_versions: Vec::new() } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, active_tab: "home".into(), loader_versions: Vec::new() } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -526,7 +525,6 @@ impl eframe::App for GojoLauncher {
             });
             ui.separator();
             if self.active_tab == "home" {
-            }
             ui.add_space(10.0);
             egui::Frame::new()
                 .fill(egui::Color32::from_rgb(24, 31, 49))
