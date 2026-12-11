@@ -545,6 +545,7 @@ impl eframe::App for GojoLauncher {
                                     self.launch_receiver = Some(receiver);
                                     self.launching = true;
                                     self.status = format!("A preparar Minecraft {version}. A transferir/verificar ficheiros; isto pode demorar na primeira vez...");
+                                    // Downloads and startup run off the UI thread so the window stays responsive.
                                     std::thread::spawn(move || {
                                         let result = crate::java_launcher::launch_java(&version, &player, ram)
                                             .map(|_| format!("Minecraft Java {version} iniciado em modo offline. Registo: %APPDATA%\\GojoLauncher\\logs\\latest.log"));
