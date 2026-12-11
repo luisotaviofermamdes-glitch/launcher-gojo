@@ -33,10 +33,10 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
  if version_id.is_empty()||!version_id.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'.'|'_'|'-')){return Err("Versão inválida.".into())}
  let c=client()?;let root=root()?;let vjson=root.join("versions").join(version_id).join(format!("{version_id}.json"));
  let version:Value=serde_json::from_slice(&fs::read(&vjson).map_err(|_|"Instala primeiro o JSON da versão.")?).map_err(|e|e.to_string())?;
- let libs=version.get("libraries").and_then(Value::as_array).ok_or("Manifesto sem bibliotecas.")?;let mut count=0usize;
+ let libs=version.get("libraries").and_then(Value::as_array);let mut count=0usize;
  let natives_dir=root.join("versions").join(version_id).join("natives");
  fs::create_dir_all(&natives_dir).map_err(|e|format!("Não consegui criar a pasta natives: {e}"))?;
- for lib in libs{
+ if let Some(libs)=libs { for lib in libs{
   if !allowed(&lib["rules"]){continue}
   if let Some(artifact)=lib.pointer("/downloads/artifact"){
    if let (Some(url),Some(rel))=(artifact["url"].as_str(),artifact["path"].as_str()){
@@ -49,8 +49,11 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
     let path=root.join("libraries").join(safe_rel(rel)?);download(&c,url,&path,n["sha1"].as_str())?;extract_natives(&path,&natives_dir)?;count+=1;
    }}}
   }
- }
- let index=version.get("assetIndex").ok_or("Manifesto sem assetIndex.")?;let asset_id=index["id"].as_str().ok_or("ID de assets inválido.")?;let index_url=index["url"].as_str().ok_or("URL do índice de assets inválida.")?;
+ }}
+ let Some(index)=version.get("assetIndex") else {
+  return Ok(format!("{count} ficheiros de bibliotecas instalados; esta versão histórica não possui assetIndex."));
+ };
+ let asset_id=index["id"].as_str().ok_or("ID de assets inválido.")?;let index_url=index["url"].as_str().ok_or("URL do índice de assets inválida.")?;
  let index_path=root.join("assets").join("indexes").join(format!("{asset_id}.json"));download(&c,index_url,&index_path,index["sha1"].as_str())?;
  let asset_json:Value=serde_json::from_slice(&fs::read(&index_path).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
  let objects=asset_json["objects"].as_object().ok_or("Índice de assets inválido.")?;
