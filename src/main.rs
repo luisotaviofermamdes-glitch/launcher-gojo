@@ -82,12 +82,26 @@ if ($a -and $a.AppID) {
 exit 2
 "#,
             Edition::Bedrock => r#"
+# Confirmar o pacote Bedrock da Microsoft Store; não confundir com o Launcher Java.
+$pkg = Get-AppxPackage -Name 'Microsoft.MinecraftUWP' | Select-Object -First 1
+if ($pkg) {
+  $app = Get-StartApps | Where-Object {
+    $_.AppID -like ($pkg.PackageFamilyName + '!Minecraft*') -or
+    $_.AppID -like ($pkg.PackageFamilyName + '!App')
+  } | Select-Object -First 1
+  if ($app -and $app.AppID) {
+    Start-Process ("shell:AppsFolder\\" + $app.AppID)
+    exit 0
+  }
+  Start-Process ("shell:AppsFolder\\" + $pkg.PackageFamilyName + '!App')
+  exit 0
+}
 $a = Get-StartApps | Where-Object {
-  $_.Name -match 'Minecraft for Windows|Minecraft' -or
-  $_.AppID -match 'Minecraft'
+  $_.Name -match '^Minecraft( for Windows)?$' -and
+  $_.AppID -match 'MinecraftUWP|MinecraftWindows'
 } | Select-Object -First 1
 if ($a -and $a.AppID) {
-  Start-Process ("shell:AppsFolder\" + $a.AppID)
+  Start-Process ("shell:AppsFolder\\" + $a.AppID)
   exit 0
 }
 exit 2
