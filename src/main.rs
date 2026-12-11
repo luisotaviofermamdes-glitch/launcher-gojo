@@ -1,7 +1,8 @@
 use eframe::egui;
-use std::process::Command;
+use serde::{Deserialize, Serialize};
+use std::{fs, path::PathBuf, process::Command};
 
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 enum Edition {
     #[default]
     Java,
@@ -10,135 +11,157 @@ enum Edition {
 
 impl Edition {
     fn label(self) -> &'static str {
-        match self {
-            Self::Java => "Minecraft Java",
-            Self::Bedrock => "Minecraft Bedrock",
-        }
+        match self { Self::Java => "Minecraft Java", Self::Bedrock => "Minecraft Bedrock" }
     }
-
     #[cfg(target_os = "windows")]
-    fn start_menu_name(self) -> &'static str {
-        match self {
-            Self::Java => "Minecraft Launcher",
-            Self::Bedrock => "Minecraft for Windows",
-        }
+    fn app_name(self) -> &'static str {
+        match self { Self::Java => "Minecraft Launcher", Self::Bedrock => "Minecraft for Windows" }
     }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Settings {
+    edition: Edition,
+    nickname: String,
+    java_version: String,
+    ram_gb: u32,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self { edition: Edition::Java, nickname: String::new(), java_version: "1.21.11".into(), ram_gb: 2 }
+    }
+}
+
+fn settings_path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("GojoLauncher").join("settings.json"))
+}
+fn load_settings() -> Settings {
+    settings_path().and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+fn save_settings(s: &Settings) -> Result<(), String> {
+    let path = settings_path().ok_or("Não encontrei a pasta APPDATA do Windows.")?;
+    let dir = path.parent().ok_or("Caminho de configurações inválido.")?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
+    fs::write(path, json).map_err(|e| e.to_string())
 }
 
 fn launch_edition(edition: Edition) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        let app_name = edition.start_menu_name();
+        let app = edition.app_name();
         let script = format!(
-            "$app = Get-StartApps | Where-Object {{ $_.Name -eq '{}' }} | Select-Object -First 1;              if (-not $app) {{ Write-Error 'A aplicação não foi encontrada no menu Iniciar. Instala a edição oficial pela Microsoft Store ou pelo site oficial.'; exit 2 }};              Start-Process ('shell:AppsFolder\\' + $app.AppID)",
-            app_name
+            "$a = Get-StartApps | Where-Object {{ $_.Name -eq '{}' }} | Select-Object -First 1; if (-not $a) {{ exit 2 }}; Start-Process ('shell:AppsFolder\\' + $a.AppID)",
+            app
         );
-
         let output = Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
-            .output()
-            .map_err(|e| format!("Não foi possível iniciar o PowerShell: {e}"))?;
-
-        if output.status.success() {
-            Ok(format!("A abrir {}...", edition.label()))
-        } else {
-            let error = String::from_utf8_lossy(&output.stderr);
-            Err(format!("Não foi possível abrir {}. {}", edition.label(), error.trim()))
-        }
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script]).output()
+            .map_err(|e| format!("Erro ao iniciar o PowerShell: {e}"))?;
+        if output.status.success() { Ok(format!("A abrir {}...", edition.label())) }
+        else { Err(format!("{} não foi encontrada. Instala-a pelo site oficial ou Microsoft Store.", edition.label())) }
     }
-
     #[cfg(not(target_os = "windows"))]
-    {
-        let _ = edition;
-        Err("A abertura automática está disponível apenas no Windows.".into())
-    }
+    { let _ = edition; Err("A abertura automática está disponível apenas no Windows.".into()) }
 }
 
-#[derive(Default)]
+fn open_official_download() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd").args(["/C", "start", "", "https://www.minecraft.net/download"]).spawn()
+            .map(|_| ()).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    { Err("Abre https://www.minecraft.net/download no navegador.".into()) }
+}
+
 struct GojoLauncher {
-    edition: Edition,
-    username: String,
-    java_version: String,
+    settings: Settings,
     status: String,
+}
+impl Default for GojoLauncher {
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into() } }
 }
 
 impl eframe::App for GojoLauncher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let mut style = (*ctx.style()).clone();
+        style.visuals = egui::Visuals::dark();
+        style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(65, 92, 170);
+        style.visuals.selection.bg_fill = egui::Color32::from_rgb(65, 92, 170);
+        ctx.set_style(style);
+
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                ui.add_space(24.0);
-                ui.heading(egui::RichText::new("GOJO LAUNCHER").size(34.0).strong());
-                ui.label("Escolhe a edição do Minecraft");
-                ui.add_space(18.0);
+                ui.add_space(16.0);
+                ui.heading(egui::RichText::new("GOJO LAUNCHER").size(32.0).strong().color(egui::Color32::from_rgb(145, 170, 255)));
+                ui.label("O teu Minecraft, do teu jeito");
+                ui.add_space(16.0);
             });
-
             ui.horizontal(|ui| {
-                let java = ui.selectable_label(
-                    self.edition == Edition::Java,
-                    egui::RichText::new("JAVA EDITION").size(18.0).strong(),
-                );
-                if java.clicked() {
-                    self.edition = Edition::Java;
+                if ui.selectable_label(self.settings.edition == Edition::Java, "☕  JAVA EDITION").clicked() {
+                    self.settings.edition = Edition::Java;
                     self.status.clear();
                 }
-
-                let bedrock = ui.selectable_label(
-                    self.edition == Edition::Bedrock,
-                    egui::RichText::new("BEDROCK EDITION").size(18.0).strong(),
-                );
-                if bedrock.clicked() {
-                    self.edition = Edition::Bedrock;
+                if ui.selectable_label(self.settings.edition == Edition::Bedrock, "🟩  BEDROCK EDITION").clicked() {
+                    self.settings.edition = Edition::Bedrock;
                     self.status.clear();
                 }
             });
-
-            ui.add_space(18.0);
+            ui.add_space(12.0);
             ui.group(|ui| {
-                ui.heading(self.edition.label());
-                ui.label("Nome do perfil (informativo nesta versão)");
-                ui.text_edit_singleline(&mut self.username);
-
-                match self.edition {
-                    Edition::Java => {
-                        ui.add_space(8.0);
-                        ui.label("Versão preferida (a seleção ainda não altera a versão iniciada)");
-                        egui::ComboBox::from_id_salt("java_version")
-                            .selected_text(if self.java_version.is_empty() {
-                                "Selecionar versão"
-                            } else {
-                                &self.java_version
-                            })
-                            .show_ui(ui, |ui| {
-                                for version in ["1.21.11", "1.21.10", "1.20.1"] {
-                                    ui.selectable_value(
-                                        &mut self.java_version,
-                                        version.to_string(),
-                                        version,
-                                    );
-                                }
-                            });
-                    }
-                    Edition::Bedrock => {
-                        ui.add_space(8.0);
-                        ui.label("Abre a aplicação oficial Minecraft for Windows instalada no PC.");
-                    }
+                ui.heading(self.settings.edition.label());
+                ui.label("Perfil local (não é uma conta Microsoft)");
+                ui.horizontal(|ui| {
+                    ui.label("Nickname:");
+                    ui.text_edit_singleline(&mut self.settings.nickname);
+                });
+                if self.settings.edition == Edition::Java {
+                    ui.add_space(8.0);
+                    ui.label("Versão preferida (guardada como configuração; ainda não instala a versão)");
+                    egui::ComboBox::from_id_salt("java_version")
+                        .selected_text(&self.settings.java_version)
+                        .show_ui(ui, |ui| {
+                            for v in ["1.21.11", "1.21.10", "1.21.8", "1.20.1", "1.19.4"] {
+                                ui.selectable_value(&mut self.settings.java_version, v.to_string(), v);
+                            }
+                        });
+                    ui.add_space(8.0);
+                    ui.label("Memória máxima desejada para Java");
+                    ui.add(egui::Slider::new(&mut self.settings.ram_gb, 1..=8).suffix(" GB"));
+                } else {
+                    ui.label("O Bedrock é iniciado pela aplicação oficial instalada no Windows.");
                 }
             });
-
-            ui.add_space(16.0);
-            if ui.button("Jogar").clicked() {
-                self.status = match launch_edition(self.edition) {
-                    Ok(message) => message,
-                    Err(message) => message,
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if ui.button("Guardar perfil e definições").clicked() {
+                    self.status = match save_settings(&self.settings) {
+                        Ok(()) => "Perfil e definições guardados neste computador.".into(),
+                        Err(e) => format!("Erro ao guardar: {e}"),
+                    };
+                }
+                if ui.button("Página oficial de download").clicked() {
+                    self.status = match open_official_download() {
+                        Ok(()) => "A abrir a página oficial de download.".into(),
+                        Err(e) => e,
+                    };
+                }
+            });
+            ui.add_space(8.0);
+            if ui.button(egui::RichText::new("▶  JOGAR").size(20.0).strong()).clicked() {
+                let saved = save_settings(&self.settings);
+                self.status = match saved {
+                    Err(e) => format!("Não consegui guardar as definições: {e}"),
+                    Ok(()) => match launch_edition(self.settings.edition) { Ok(m) => m, Err(e) => e },
                 };
             }
-
-            ui.add_space(12.0);
+            ui.add_space(10.0);
             ui.label(egui::RichText::new(&self.status).color(egui::Color32::LIGHT_BLUE));
-
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
-                ui.label("Launcher Gojo • Abre jogos oficiais já instalados");
+                ui.label("Gojo Launcher 0.2 • Perfis locais e preferências guardadas");
+                ui.label("Nota: perfil local não substitui autenticação Microsoft nem permite entrar em servidores premium.");
             });
         });
     }
@@ -146,15 +169,8 @@ impl eframe::App for GojoLauncher {
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([760.0, 520.0])
-            .with_min_inner_size([640.0, 420.0]),
+        viewport: egui::ViewportBuilder::default().with_inner_size([760.0, 540.0]).with_min_inner_size([640.0, 440.0]),
         ..Default::default()
     };
-
-    eframe::run_native(
-        "Launcher Gojo",
-        options,
-        Box::new(|_cc| Ok(Box::<GojoLauncher>::default())),
-    )
+    eframe::run_native("Launcher Gojo", options, Box::new(|_cc| Ok(Box::<GojoLauncher>::default())))
 }
