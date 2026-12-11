@@ -45,7 +45,10 @@ fn java_major(version_id: &str, meta: &Value) -> u64 {
 }
 
 fn java_version_of(path: &Path) -> Option<u64> {
-    let output = Command::new(path).arg("-version").output().ok()?;
+    let mut command = Command::new(path);
+    #[cfg(target_os = "windows")]
+    command.creation_flags(0x08000000);
+    let output = command.arg("-version").output().ok()?;
     let text = format!("{}{}", String::from_utf8_lossy(&output.stderr), String::from_utf8_lossy(&output.stdout));
     let quoted = text.split('"').nth(1)?;
     let first = quoted.split('.').next()?;
@@ -63,7 +66,6 @@ fn java_candidates() -> Vec<PathBuf> {
     };
     if let Some(home) = std::env::var_os("JAVA_HOME") {
         let bin = PathBuf::from(home).join("bin");
-        add(bin.join("javaw.exe"));
         add(bin.join("java.exe"));
     }
     #[cfg(target_os = "windows")]
@@ -72,7 +74,6 @@ fn java_candidates() -> Vec<PathBuf> {
             for line in String::from_utf8_lossy(&output.stdout).lines() {
                 let java = PathBuf::from(line.trim());
                 if let Some(parent) = java.parent() {
-                    add(parent.join("javaw.exe"));
                     add(java);
                 }
             }
@@ -84,7 +85,6 @@ fn java_candidates() -> Vec<PathBuf> {
                     if let Ok(entries) = fs::read_dir(root) {
                         for entry in entries.flatten() {
                             let bin = entry.path().join("bin");
-                            add(bin.join("javaw.exe"));
                             add(bin.join("java.exe"));
                         }
                     }
