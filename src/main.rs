@@ -191,6 +191,16 @@ if ($a) { exit 0 } else { exit 1 }
 
 
 
+fn fetch_all_versions() -> Result<Vec<String>, String> {
+    let response = reqwest::blocking::get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+        .map_err(|e| format!("Falha ao consultar os servidores oficiais: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("O servidor de versões respondeu: {}", response.status()));
+    }
+    let manifest: VersionManifest = response.json().map_err(|e| format!("Manifesto inválido: {e}"))?;
+    Ok(manifest.versions.into_iter().map(|v| v.id).collect())
+}
+
 fn fetch_versions(kind: &str) -> Result<Vec<String>, String> {
     let response = reqwest::blocking::get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
         .map_err(|e| format!("Falha ao consultar os servidores oficiais: {e}"))?;
@@ -359,6 +369,26 @@ fn installed_loader_profiles() -> Vec<String> {
     profiles
 }
 
+fn installed_loader_profiles_for(game_version: &str, loader: &str) -> Vec<String> {
+    let profiles = installed_loader_profiles();
+    profiles.into_iter().filter(|id| {
+        let path = minecraft_dir().map(|root| root.join("versions").join(id).join(format!("{id}.json")));
+        let Some(path) = path else { return false };
+        let Ok(contents) = fs::read_to_string(path) else { return false };
+        let Ok(meta) = serde_json::from_str::<serde_json::Value>(&contents) else { return false };
+        let base_matches = meta["inheritsFrom"].as_str() == Some(game_version);
+        let id_lower = id.to_ascii_lowercase();
+        let loader_matches = match loader {
+            "fabric" => id_lower.contains("fabric-loader"),
+            "forge" => id_lower.contains("-forge-"),
+            "neoforge" => id_lower.contains("neoforge-"),
+            "quilt" => id_lower.contains("quilt-loader"),
+            _ => false,
+        };
+        base_matches && loader_matches
+    }).collect()
+}
+
 #[derive(Deserialize)]
 struct VersionManifest { versions: Vec<VersionEntry> }
 #[derive(Deserialize)]
@@ -384,10 +414,15 @@ struct GojoLauncher {
     loader_installing: bool,
     active_tab: String,
     loader_versions: Vec<String>,
+    mod_game_versions: Vec<String>,
+    mod_game_version: String,
+    mod_version_filter: String,
+    installed_mod_profiles: Vec<String>,
+    selected_mod_profile: String,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, active_tab: "home".into(), loader_versions: Vec::new() } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, active_tab: "home".into(), loader_versions: Vec::new(), mod_game_versions: vec!["1.21.11".into()], mod_game_version: "1.21.11".into(), mod_version_filter: "all".into(), installed_mod_profiles: installed_loader_profiles(), selected_mod_profile: String::new() } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -443,10 +478,9 @@ impl eframe::App for GojoLauncher {
                 match result {
                     Ok(message) => {
                         self.status = message;
-                        for profile in installed_loader_profiles() {
-                            if !self.available_versions.contains(&profile) {
-                                self.available_versions.push(profile);
-                            }
+                        self.installed_mod_profiles = installed_loader_profiles_for(&self.mod_game_version, &self.mod_loader);
+                        if !self.installed_mod_profiles.contains(&self.selected_mod_profile) {
+                            self.selected_mod_profile = self.installed_mod_profiles.first().cloned().unwrap_or_default();
                         }
                     }
                     Err(error) => self.status = format!("Erro ao instalar loader: {error}"),
@@ -804,15 +838,131 @@ impl eframe::App for GojoLauncher {
             });
             ui.add_space(10.0);
             } else {
+            ui.group(|ui| {
+                ui.heading("JOGAR COM MODS");
+                ui.label("Seleciona a versão do Minecraft, instala o loader e escolhe o perfil modificado para iniciar.");
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Tipo de versão:");
+                    egui::ComboBox::from_id_salt("mod_version_filter")
+                        .selected_text(match self.mod_version_filter.as_str() {
+                            "release" => "Release",
+                            "snapshot" => "Snapshot",
+                            "old_beta" => "Beta",
+                            "old_alpha" => "Alpha",
+                            _ => "Todas as versões",
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.mod_version_filter, "all".into(), "Todas as versões");
+                            ui.selectable_value(&mut self.mod_version_filter, "release".into(), "Release");
+                            ui.selectable_value(&mut self.mod_version_filter, "snapshot".into(), "Snapshot");
+                            ui.selectable_value(&mut self.mod_version_filter, "old_beta".into(), "Beta");
+                            ui.selectable_value(&mut self.mod_version_filter, "old_alpha".into(), "Alpha");
+                        });
+                    if ui.button("↻ Carregar versões").clicked() {
+                        let result = if self.mod_version_filter == "all" {
+                            fetch_all_versions()
+                        } else {
+                            fetch_versions(&self.mod_version_filter)
+                        };
+                        match result {
+                            Ok(versions) => {
+                                self.mod_game_versions = versions;
+                                if !self.mod_game_versions.contains(&self.mod_game_version) {
+                                    if let Some(first) = self.mod_game_versions.first() {
+                                        self.mod_game_version = first.clone();
+                                    }
+                                }
+                                self.status = format!("{} versões do Minecraft carregadas para Mods.", self.mod_game_versions.len());
+                            }
+                            Err(error) => self.status = error,
+                        }
+                    }
+                });
+                egui::ComboBox::from_id_salt("mod_game_version")
+                    .selected_text(&self.mod_game_version)
+                    .show_ui(ui, |ui| {
+                        for version in &self.mod_game_versions {
+                            ui.selectable_value(&mut self.mod_game_version, version.clone(), version);
+                        }
+                    });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Loader:");
+                    egui::ComboBox::from_id_salt("mod_loader")
+                        .selected_text(&self.mod_loader)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.mod_loader, "fabric".into(), "Fabric");
+                            ui.selectable_value(&mut self.mod_loader, "forge".into(), "Forge");
+                            ui.selectable_value(&mut self.mod_loader, "neoforge".into(), "NeoForge");
+                            ui.selectable_value(&mut self.mod_loader, "quilt".into(), "Quilt");
+                        });
+                    if ui.button("↻ Atualizar perfis instalados").clicked() {
+                        self.installed_mod_profiles = installed_loader_profiles_for(&self.mod_game_version, &self.mod_loader);
+                        if !self.installed_mod_profiles.contains(&self.selected_mod_profile) {
+                            self.selected_mod_profile = self.installed_mod_profiles.first().cloned().unwrap_or_default();
+                        }
+                        self.status = format!("{} perfil(is) {} encontrado(s) para Minecraft {}.", self.installed_mod_profiles.len(), self.mod_loader, self.mod_game_version);
+                    }
+                });
+                if !self.installed_mod_profiles.is_empty() {
+                    egui::ComboBox::from_id_salt("selected_mod_profile")
+                        .selected_text(if self.selected_mod_profile.is_empty() { "Escolher perfil modificado".into() } else { self.selected_mod_profile.clone() })
+                        .show_ui(ui, |ui| {
+                            for profile in &self.installed_mod_profiles {
+                                ui.selectable_value(&mut self.selected_mod_profile, profile.clone(), profile);
+                            }
+                        });
+                } else {
+                    ui.label("Ainda não há um perfil deste loader instalado para esta versão.");
+                }
+                let mod_play_label = if self.launching { "A PREPARAR O MINECRAFT COM MODS..." } else { "▶  JOGAR COM MODS" };
+                if ui.add_enabled(
+                    !self.launching && !self.selected_mod_profile.is_empty(),
+                    egui::Button::new(egui::RichText::new(mod_play_label).size(20.0).strong())
+                        .fill(egui::Color32::from_rgb(107, 75, 255))
+                        .min_size(egui::vec2(ui.available_width(), 52.0))
+                ).clicked() {
+                    let username = self.settings.nickname.trim().to_string();
+                    if username.len() < 3 || username.len() > 16
+                        || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    {
+                        self.status = "Escreve primeiro um nickname válido na aba Início (3 a 16 letras, números ou _).".into();
+                    } else if let Err(error) = save_settings(&self.settings) {
+                        self.status = format!("Não consegui guardar as definições: {error}");
+                    } else {
+                        let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
+                        let mut bytes = [0u8; 16];
+                        for (i, chunk) in digest.as_bytes().as_chunks::<2>().0.iter().enumerate() {
+                            bytes[i] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap_or("00"), 16).unwrap_or(0);
+                        }
+                        bytes[6] = (bytes[6] & 0x0f) | 0x30;
+                        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                        let hex = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                        let uuid = format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]);
+                        let player = crate::java_launcher::PlayerAuth { username, uuid, access_token: "0".into() };
+                        let profile = self.selected_mod_profile.clone();
+                        let ram = self.settings.ram_gb;
+                        let (sender, receiver) = mpsc::channel();
+                        self.launch_receiver = Some(receiver);
+                        self.launching = true;
+                        self.status = format!("A preparar o perfil modificado {profile}...");
+                        std::thread::spawn(move || {
+                            let result = crate::java_launcher::launch_java(&profile, &player, ram)
+                                .map(|_| format!("Minecraft com mods iniciado: {profile}. Registo: %APPDATA%\\GojoLauncher\\logs\\latest.log"));
+                            let _ = sender.send(result);
+                        });
+                    }
+                }
+            });
+            ui.add_space(10.0);
             ui.collapsing("Instaladores de loaders — Fabric / Forge / NeoForge / Quilt", |ui| {
                 ui.label("Instala os loaders diretamente pelo Gojo. O instalador oficial é transferido automaticamente e o Java necessário também é instalado pelo launcher.");
                 ui.label(format!("Versão selecionada: Minecraft {}", self.settings.java_version));
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("↻ Ver todas as versões dos loaders").clicked() {
-                        match crate::loader_manager::available_versions(&self.mod_loader, &self.settings.java_version) {
+                        match crate::loader_manager::available_versions(&self.mod_loader, &self.mod_game_version) {
                             Ok(versions) => {
                                 self.loader_versions = versions;
-                                self.status = format!("{} versões de {} encontradas para Minecraft {}.", self.loader_versions.len(), self.mod_loader, self.settings.java_version);
+                                self.status = format!("{} versões de {} encontradas para Minecraft {}.", self.loader_versions.len(), self.mod_loader, self.mod_game_version);
                             }
                             Err(error) => { self.loader_versions.clear(); self.status = error; }
                         }
@@ -833,7 +983,7 @@ impl eframe::App for GojoLauncher {
                     for (id, label) in [("fabric", "Instalar Fabric"), ("forge", "Instalar Forge"), ("neoforge", "Instalar NeoForge"), ("quilt", "Instalar Quilt")] {
                         if ui.add_enabled(!self.loader_installing, egui::Button::new(format!("⬇ {label}"))).clicked() {
                             let loader = id.to_string();
-                            let version = self.settings.java_version.clone();
+                            let version = self.mod_game_version.clone();
                             let (sender, receiver) = mpsc::channel();
                             self.loader_install_receiver = Some(receiver);
                             self.loader_installing = true;
@@ -853,7 +1003,7 @@ impl eframe::App for GojoLauncher {
                 ui.label("Escolhe Fabric, Forge, NeoForge ou Quilt. A pesquisa filtra os mods pelo loader selecionado e a instalação confirma também a versão do Minecraft.");
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Minecraft:");
-                    ui.label(&self.settings.java_version);
+                    ui.label(&self.mod_game_version);
                     ui.label("Loader:");
                     egui::ComboBox::from_id_salt("mod_loader")
                         .selected_text(&self.mod_loader)
@@ -905,7 +1055,7 @@ impl eframe::App for GojoLauncher {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.add_enabled(!self.mod_busy, egui::Button::new("⬇ Instalar")).clicked() {
                                 let project = hit.project_id.clone();
-                                let version = self.settings.java_version.clone();
+                                let version = self.mod_game_version.clone();
                                 let loader = self.mod_loader.clone();
                                 let (sender, receiver) = mpsc::channel();
                                 self.mod_install_receiver = Some(receiver);
