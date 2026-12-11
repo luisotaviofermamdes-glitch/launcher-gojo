@@ -695,6 +695,21 @@ impl eframe::App for GojoLauncher {
                             ui.selectable_value(&mut self.mod_loader, "quilt".into(), "Quilt");
                         });
                 });
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("＋ ADICIONAR OS MEUS MODS (.JAR)").clicked() {
+                        self.status = match import_local_mods() {
+                            Ok(message) => message,
+                            Err(error) if error == "Seleção de mods cancelada." => "Seleção de mods cancelada.".into(),
+                            Err(error) => format!("Erro ao adicionar mods: {error}"),
+                        };
+                    }
+                    if ui.button("Abrir pasta mods").clicked() {
+                        self.status = match minecraft_dir().map(|p| p.join("mods")).ok_or("APPDATA não encontrado.".to_string()).and_then(|p| open_folder(&p).map(|_| "A abrir a pasta mods.".to_string())) {
+                            Ok(message) => message, Err(error) => error,
+                        };
+                    }
+                });
+                ui.label("Também podes importar ficheiros .jar que já tens no computador:");
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.mod_query).hint_text("Pesquisar mods...").desired_width(ui.available_width() - 115.0));
                     if ui.add_enabled(!self.mod_busy && !self.mod_query.trim().is_empty(), egui::Button::new("Pesquisar")).clicked() {
