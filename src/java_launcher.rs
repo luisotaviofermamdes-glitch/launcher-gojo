@@ -1,6 +1,8 @@
 //! Montagem e execução dos argumentos JVM a partir do version.json oficial, incluindo modo offline.
 use serde_json::Value;
 use std::{fs,path::PathBuf,process::{Child,Command,Stdio}};
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 
 #[derive(Clone,Debug)]
 pub struct PlayerAuth { pub username:String, pub uuid:String, pub access_token:String }
@@ -62,7 +64,10 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
   ("${launcher_name}","GojoLauncher".into()),("${launcher_version}","0.8".into()),
   ("${resolution_width}","854".into()),("${resolution_height}","480".into()),
  ];
- let mut cmd=Command::new("java");cmd.arg(format!("-Xmx{}G",ram_gb.clamp(1,8))).arg(format!("-Djava.library.path={}",natives.display()));
+ let mut cmd=Command::new("java");
+ #[cfg(target_os = "windows")]
+ cmd.creation_flags(0x08000000);
+ cmd.arg(format!("-Xmx{}G",ram_gb.clamp(1,8))).arg(format!("-Djava.library.path={}",natives.display()));
  let jvm=arg_strings(&meta["arguments"]["jvm"]);
  for arg in jvm{cmd.arg(replace_tokens(&arg,&values));}
  cmd.arg("-cp").arg(classpath).arg(main);
