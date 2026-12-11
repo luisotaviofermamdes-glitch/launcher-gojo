@@ -226,8 +226,6 @@ struct GojoLauncher {
     settings: Settings,
     status: String,
     available_versions: Vec<String>,
-    device_login: Option<crate::microsoft_auth::DeviceLogin>,
-    authenticated: Option<crate::microsoft_auth::AuthenticatedMinecraft>,
 }
 
 impl Default for GojoLauncher {
@@ -298,50 +296,7 @@ impl eframe::App for GojoLauncher {
                 if self.settings.edition == Edition::Java {
                     ui.add_space(8.0);
                     ui.separator();
-                    ui.heading("Conta Microsoft");
-                    if let Some(session) = &self.authenticated {
-                        ui.label(format!("Sessão ativa: {} (Minecraft Java)", session.profile.name));
-                        if ui.button("Terminar sessão").clicked() {
-                            self.authenticated = None;
-                            self.device_login = None;
-                            self.status = "Sessão terminada. O token foi removido da memória.".into();
-                        }
-                    } else {
-                        if ui.button("Entrar com Microsoft").clicked() {
-                            match crate::microsoft_auth::request_device_code() {
-                                Ok(code) => {
-                                    self.status = "Código criado. Abre o endereço indicado e autoriza a aplicação.".into();
-                                    self.device_login = Some(code);
-                                }
-                                Err(e) => self.status = e,
-                            }
-                        }
-                        if let Some(code) = &self.device_login {
-                            ui.label("1. Abre este endereço e introduz o código:");
-                            ui.hyperlink_to(&code.verification_uri, &code.verification_uri);
-                            ui.heading(egui::RichText::new(&code.user_code).size(26.0).strong());
-                            ui.label(&code.message);
-                            if ui.button("Já autorizei — concluir login").clicked() {
-                                let pending = self.device_login.clone();
-                                self.status = "A aguardar confirmação Microsoft...".into();
-                                if let Some(pending) = pending {
-                                    match crate::microsoft_auth::complete_device_login(&pending) {
-                                        Ok(session) => {
-                                            self.settings.nickname = session.profile.name.clone();
-                                            self.status = format!("Sessão iniciada: {}", session.profile.name);
-                                            self.authenticated = Some(session);
-                                            self.device_login = None;
-                                        }
-                                        Err(e) => self.status = format!("Login não concluído: {e}"),
-                                    }
-                                }
-                            }
-                            if ui.button("Cancelar código").clicked() {
-                                self.device_login = None;
-                                self.status = "Pedido de login cancelado.".into();
-                            }
-                        }
-                    }
+                    ui.label("Modo offline: não precisas de iniciar sessão com Microsoft.");
                     ui.separator();
                     ui.label("Versão preferida (lista oficial de lançamentos Mojang)");
                     if ui.button("Atualizar lista de versões").clicked() {
@@ -390,7 +345,7 @@ impl eframe::App for GojoLauncher {
             });
             ui.add_space(12.0);
             ui.collapsing("Instalação e diagnóstico (Java)", |ui| {
-                ui.label("O Gojo precisa do Minecraft Launcher oficial e de um Java compatível.");
+                ui.label("O Gojo precisa de Java compatível. O modo offline não exige conta Microsoft.");
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Verificar Java instalado").clicked() {
                         self.status = match detect_java() { Ok(v) => format!("Java OK: {v}"), Err(e) => e };
@@ -413,7 +368,7 @@ impl eframe::App for GojoLauncher {
                         Err(e) => e,
                     };
                 }
-                ui.label("As contas Microsoft são autenticadas no serviço oficial. O Gojo não guarda palavras-passe nem cria contas offline.");
+                ui.label("O modo offline permite jogar sem conta. Servidores premium podem exigir autenticação.");
             });
             ui.collapsing("Ferramentas e pastas do Minecraft Java", |ui| {
                 ui.label(if check_java_launcher() { "Launcher Java encontrado no menu Iniciar." } else { "Launcher Java não encontrado no menu Iniciar." });
@@ -467,18 +422,23 @@ impl eframe::App for GojoLauncher {
                     Ok(()) => match self.settings.edition {
                         Edition::Bedrock => match launch_edition(Edition::Bedrock) { Ok(m) => m, Err(e) => e },
                         Edition::Java => {
-                            if let Some(session) = &self.authenticated {
+                            let username = self.settings.nickname.trim().to_string();
+                            if username.is_empty() || username.len() > 16
+                                || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            {
+                                "Escreve um nickname válido (3 a 16 letras, números ou _).".into()
+                            } else {
+                                let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
+                                let uuid = format!("{}-{}-{}-{}-{}", &digest[0..8], &digest[8..12], &digest[12..16], &digest[16..20], &digest[20..32]);
                                 let player = crate::java_launcher::PlayerAuth {
-                                    username: session.profile.name.clone(),
-                                    uuid: session.profile.id.clone(),
-                                    access_token: session.access_token.clone(),
+                                    username,
+                                    uuid,
+                                    access_token: "0".into(),
                                 };
                                 match crate::java_launcher::launch_java(&self.settings.java_version, &player, self.settings.ram_gb) {
-                                    Ok(_) => format!("Minecraft Java {} iniciado.", self.settings.java_version),
+                                    Ok(_) => format!("Minecraft Java {} iniciado em modo offline.", self.settings.java_version),
                                     Err(e) => format!("Não foi possível iniciar o jogo: {e}"),
                                 }
-                            } else {
-                                "Inicia sessão com uma conta Microsoft que tenha Minecraft Java para jogar.".into()
                             }
                         }
                     },
@@ -489,7 +449,7 @@ impl eframe::App for GojoLauncher {
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
                 ui.label("Gojo Launcher 0.6 • Instalação e diagnóstico Java");
-                ui.label("Nota: perfil local não substitui autenticação Microsoft nem permite entrar em servidores premium.");
+                ui.label("Modo offline: não requer conta Microsoft; servidores premium podem exigir autenticação.");
             });
         });
     }
