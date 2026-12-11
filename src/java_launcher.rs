@@ -57,7 +57,7 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
   ("${auth_player_name}",auth.username.clone()),("${auth_uuid}",auth.uuid.clone()),
   ("${auth_access_token}",auth.access_token.clone()),("${auth_session}",auth.access_token.clone()),
   ("${auth_xuid}",String::new()),("${clientid}",String::new()),
-  ("${user_type}","msa".into()),("${version_name}",version_id.into()),
+  ("${user_type}","legacy".into()),("${version_name}",version_id.into()),
   ("${version_type}",meta["type"].as_str().unwrap_or("release").into()),
   ("${game_directory}",root.to_string_lossy().to_string()),
   ("${assets_root}",root.join("assets").to_string_lossy().to_string()),
