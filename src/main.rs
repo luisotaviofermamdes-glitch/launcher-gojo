@@ -2,6 +2,7 @@ pub mod microsoft_auth;
 pub mod version_manager;
 pub mod library_assets;
 pub mod java_launcher;
+pub mod installer;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, process::Command};
@@ -320,6 +321,17 @@ impl eframe::App for GojoLauncher {
                 }
             });
             ui.add_space(12.0);
+            if self.settings.edition == Edition::Java {
+                if ui.button("⬇  INSTALAR VERSÃO JAVA COMPLETA").clicked() {
+                    let version = self.settings.java_version.clone();
+                    self.status = format!("A instalar Minecraft Java {version}... aguarda.");
+                    ctx.request_repaint();
+                    self.status = match crate::installer::install_complete_java_version(&version) {
+                        Ok(path) => format!("Minecraft Java {version} instalado. Client: {}", path.display()),
+                        Err(e) => format!("Erro na instalação: {e}"),
+                    };
+                }
+            }
             ui.horizontal(|ui| {
                 if ui.button("Guardar perfil e definições").clicked() {
                     self.status = match save_settings(&self.settings) {
