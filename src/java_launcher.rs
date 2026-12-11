@@ -76,7 +76,8 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
    .args(["--assetIndex",assets_id,"--uuid",&auth.uuid,"--accessToken",&auth.access_token,"--userType","msa","--versionType","release"]);
  }
  // Não deixar pipes sem consumidor: a JVM pode bloquear quando o buffer encher.
- Ok(cmd.current_dir(&root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))
+ cmd.current_dir(&root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+ Ok(cmd)
 }
 pub fn launch_java(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Child,String>{
  build_java_command(version_id,auth,ram_gb)?.spawn().map_err(|e|format!("Não consegui iniciar Java. Confirma o Java 21: {e}"))
