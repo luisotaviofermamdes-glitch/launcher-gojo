@@ -5,6 +5,7 @@ pub mod version_manager;
 pub mod library_assets;
 pub mod java_launcher;
 pub mod installer;
+pub mod loader_manager;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, process::Command, sync::mpsc::{self, Receiver}};
@@ -340,10 +341,12 @@ struct GojoLauncher {
     mod_search_receiver: Option<Receiver<Result<Vec<ModrinthHit>, String>>>,
     mod_install_receiver: Option<Receiver<Result<String, String>>>,
     mod_busy: bool,
+    loader_install_receiver: Option<Receiver<Result<String, String>>>,
+    loader_installing: bool,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -390,6 +393,20 @@ impl eframe::App for GojoLauncher {
                 self.status = "A instalação do mod terminou inesperadamente.".into();
                 self.mod_install_receiver = None;
                 self.mod_busy = false;
+            }
+            Some(Err(mpsc::TryRecvError::Empty)) | None => {}
+        }
+        let loader_install_result = self.loader_install_receiver.as_ref().map(|receiver| receiver.try_recv());
+        match loader_install_result {
+            Some(Ok(result)) => {
+                self.status = result.unwrap_or_else(|error| format!("Erro ao instalar loader: {error}"));
+                self.loader_install_receiver = None;
+                self.loader_installing = false;
+            }
+            Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                self.status = "A instalação do loader terminou inesperadamente.".into();
+                self.loader_install_receiver = None;
+                self.loader_installing = false;
             }
             Some(Err(mpsc::TryRecvError::Empty)) | None => {}
         }
@@ -680,6 +697,29 @@ impl eframe::App for GojoLauncher {
                 }
             });
             ui.add_space(10.0);
+            ui.collapsing("Instaladores de loaders — Fabric / Forge / NeoForge / Quilt", |ui| {
+                ui.label("Instala os loaders diretamente pelo Gojo. O instalador oficial é transferido automaticamente e o Java necessário também é instalado pelo launcher.");
+                ui.label(format!("Versão selecionada: Minecraft {}", self.settings.java_version));
+                ui.horizontal_wrapped(|ui| {
+                    for (id, label) in [("fabric", "Instalar Fabric"), ("forge", "Instalar Forge"), ("neoforge", "Instalar NeoForge"), ("quilt", "Instalar Quilt")] {
+                        if ui.add_enabled(!self.loader_installing, egui::Button::new(format!("⬇ {label}"))).clicked() {
+                            let loader = id.to_string();
+                            let version = self.settings.java_version.clone();
+                            let (sender, receiver) = mpsc::channel();
+                            self.loader_install_receiver = Some(receiver);
+                            self.loader_installing = true;
+                            self.status = format!("A preparar o instalador {label} para Minecraft {version}...");
+                            std::thread::spawn(move || {
+                                let result = crate::loader_manager::install(&loader, &version);
+                                let _ = sender.send(result);
+                            });
+                        }
+                    }
+                });
+                if self.loader_installing {
+                    ui.label("A transferir e instalar o loader... Não feches o Gojo.");
+                }
+            });
             ui.collapsing("Catálogo de mods — Modrinth", |ui| {
                 ui.label("Escolhe Fabric, Forge, NeoForge ou Quilt. A pesquisa filtra os mods pelo loader selecionado e a instalação confirma também a versão do Minecraft.");
                 ui.horizontal_wrapped(|ui| {
