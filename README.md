@@ -1,42 +1,42 @@
 # Launcher Gojo
 
-**Estado:** protótipo Windows em desenvolvimento; não é ainda um launcher completo independente.
+Launcher de Minecraft para Windows, escrito em Rust com egui.
 
-Launcher para Windows em desenvolvimento, com interface própria em Rust/egui.
+## Compilar no Windows
 
-## Já implementado nesta versão
-- Escolha entre Java Edition e Bedrock Edition.
-- Abre o launcher Java oficial ou Minecraft for Windows se estiverem instalados e registados no menu Iniciar.
-- Perfis locais múltiplos: adicionar, selecionar e apagar nicknames guardados em `%APPDATA%\\GojoLauncher\\settings.json`.
-- Preferências guardadas localmente (versão Java escolhida e RAM desejada).
-- Escolha de versão preferida e memória desejada guardadas localmente.
-- Atalho para a página oficial de download do Minecraft.
-- Atalhos para os instaladores oficiais do Fabric e Forge e para as aplicações Modrinth e CurseForge.
-- Atalho para a página oficial de download/instalação do Bedrock.
+1. Instala o Rust estável: https://www.rust-lang.org/tools/install
+2. Abre PowerShell na pasta do projeto.
+3. Executa:
 
-## Ainda não implementado
-- Login/autorização Microsoft dentro do Gojo Launcher.
-- Instalação/download de versões Java, runtime Java e bibliotecas.
-- Iniciar diretamente a versão selecionada e aplicar o limite de RAM.
-- Instalação de Forge/Fabric/modpacks.
-- Instalação automática do Bedrock (a instalação/licença é gerida pela Microsoft Store/Xbox).
-- Deteção de conta/licença e testes de execução em PCs reais.
+```powershell
+cargo build --release
+```
 
-## Login Microsoft e funcionalidades pendentes
-O login Microsoft/Xbox/Minecraft ainda não foi integrado. Para isso, é necessário configurar uma aplicação OAuth Microsoft com o respetivo Client ID e implementar o fluxo de autenticação e validação de propriedade do Minecraft. Não se deve colocar segredos privados no repositório.
+O executável será criado em `target\release\launcher-gojo.exe`.
 
-Os atalhos Fabric/Forge/Modrinth/CurseForge abrem os sites oficiais; não fazem instalação automática nem gestão de mods dentro do Gojo nesta versão.
+## Dependências do Windows
 
-## Limites dos perfis locais
-O nickname guardado é apenas um perfil local de conveniência. Não é uma conta Microsoft, não autentica o jogador e não permite entrar em servidores que exigem autenticação oficial. Não há bypass de autenticação.
+Se o Windows indicar que falta `VCRUNTIME140.dll` ou outra DLL do runtime Visual C++, instala o pacote oficial:
+https://aka.ms/vc14/vc_redist.x64.exe
 
-## Compilar no GitHub
-1. Abre a aba **Actions**.
-2. Escolhe **Build Launcher Gojo (Windows)**.
-3. Clica em **Run workflow**.
-4. Quando a execução terminar com sucesso, descarrega o artefacto `Launcher-Gojo-Windows-x64`.
+Verifica a instalação com:
 
-O executável só deve ser considerado pronto depois de o workflow terminar com sucesso e o programa ser testado.
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\check-vc-runtime.ps1
+```
 
-## Licenças
-Este protótipo usa eframe/egui. Consulta as licenças das dependências antes de distribuir. O código do projeto Horizon mencionado anteriormente não foi integrado nesta aplicação independente.
+Não descarregues DLLs individuais de sites de terceiros.
+
+## Funcionalidades atualmente implementadas
+
+- Interface própria com seleção Java / Bedrock.
+- Perfis locais por nickname (não são contas Microsoft).
+- Preferência de versão Java e memória guardadas em `%APPDATA%\GojoLauncher\settings.json`.
+- Consulta do manifesto oficial de versões Java da Mojang.
+- Atalhos para as pastas `.minecraft`, `mods`, `resourcepacks` e `saves`.
+- Deteção e abertura do Launcher Java oficial e do Minecraft for Windows.
+- Ligações para páginas oficiais de Fabric, Forge, Modrinth, CurseForge e Minecraft.
+
+## Limitações atuais
+
+Este projeto ainda não implementa autenticação Microsoft, instalação autónoma de versões Java, download de bibliotecas/assets nem lançamento direto de uma versão Java. O botão **Jogar** abre a aplicação oficial instalada. Um nickname local não substitui uma conta Microsoft válida.
