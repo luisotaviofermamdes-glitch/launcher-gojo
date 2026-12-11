@@ -37,8 +37,8 @@ fn extract_natives(jar:&Path,dest:&Path)->Result<(),String>{
 /// Instala todos os artefactos de bibliotecas compatíveis com Windows x64 e os assets.
 pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
  if version_id.is_empty()||!version_id.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'.'|'_'|'-')){return Err("Versão inválida.".into())}
- let c=client()?;let root=root()?;let vjson=root.join("versions").join(version_id).join(format!("{version_id}.json"));
- let version:Value=serde_json::from_slice(&fs::read(&vjson).map_err(|_|"Instala primeiro o JSON da versão.")?).map_err(|e|e.to_string())?;
+ let c=client()?;let root=root()?;
+ let (version,_base_version_id)=crate::java_launcher::resolved_version_metadata(version_id)?;
  let libs=version.get("libraries").and_then(Value::as_array);let mut count=0usize;
  let natives_dir=root.join("versions").join(version_id).join("natives");
  fs::create_dir_all(&natives_dir).map_err(|e|format!("Não consegui criar a pasta natives: {e}"))?;
