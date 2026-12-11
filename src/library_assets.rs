@@ -7,8 +7,14 @@ use zip::ZipArchive;
 
 fn client()->Result<Client,String>{Client::builder().user_agent("GojoLauncher/0.8").timeout(Duration::from_secs(240)).build().map_err(|e|e.to_string())}
 fn root()->Result<PathBuf,String>{Ok(PathBuf::from(std::env::var_os("APPDATA").ok_or("APPDATA não encontrado.")?).join(".minecraft"))}
-fn download(c:&Client,url:&str,path:&Path,expected:Option<&str>)->Result<(),String>{
- if path.is_file(){if let Some(hash)=expected{let b=fs::read(path).map_err(|e|e.to_string())?;if format!("{:x}",Sha1::digest(&b)).eq_ignore_ascii_case(hash){return Ok(())}}else{return Ok(())}}
+fn download(c:&Client,url:&str,path:&Path,expected:Option<&str>,expected_size:Option<u64>)->Result<(),String>{
+ if path.is_file(){
+  if let Some(size)=expected_size {
+   if fs::metadata(path).map(|m|m.len()==size).unwrap_or(false){return Ok(())}
+  }
+  if let Some(hash)=expected{let b=fs::read(path).map_err(|e|e.to_string())?;if format!("{:x}",Sha1::digest(&b)).eq_ignore_ascii_case(hash){return Ok(())}}
+  else if expected_size.is_none(){return Ok(())}
+ }
  let bytes=c.get(url).send().map_err(|e|format!("Download falhou: {e}"))?.error_for_status().map_err(|e|e.to_string())?.bytes().map_err(|e|e.to_string())?;
  if let Some(hash)=expected{if !format!("{:x}",Sha1::digest(&bytes)).eq_ignore_ascii_case(hash){return Err(format!("Hash SHA-1 inválido para {}",path.display()))}}
  let parent=path.parent().ok_or("Destino inválido.")?;fs::create_dir_all(parent).map_err(|e|e.to_string())?;
@@ -54,7 +60,7 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
   if !allowed(&lib["rules"]){continue}
   if let Some(artifact)=lib.pointer("/downloads/artifact"){
    if let (Some(url),Some(rel))=(artifact["url"].as_str(),artifact["path"].as_str()){
-    let path=root.join("libraries").join(safe_rel(rel)?);download(&c,url,&path,artifact["sha1"].as_str())?;count+=1;
+    let path=root.join("libraries").join(safe_rel(rel)?);download(&c,url,&path,artifact["sha1"].as_str(),artifact["size"].as_u64())?;count+=1;
    }
   }else if let Some(name)=lib["name"].as_str(){
    if let Some(rel)=maven_artifact_path(name){
@@ -62,7 +68,7 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
     let path=root.join("libraries").join(&rel);
     let base=lib["url"].as_str().unwrap_or("https://libraries.minecraft.net/");
     let url=format!("{}/{}",base.trim_end_matches('/'),rel.to_string_lossy());
-    download(&c,&url,&path,None)?;count+=1;
+    download(&c,&url,&path,None,None)?;count+=1;
    }
   }
   if let Some(classifiers)=lib.pointer("/downloads/classifiers"){
@@ -76,12 +82,12 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
   return Ok(format!("{count} ficheiros de bibliotecas instalados; esta versão histórica não possui assetIndex."));
  };
  let asset_id=index["id"].as_str().ok_or("ID de assets inválido.")?;let index_url=index["url"].as_str().ok_or("URL do índice de assets inválida.")?;
- let index_path=root.join("assets").join("indexes").join(format!("{asset_id}.json"));download(&c,index_url,&index_path,index["sha1"].as_str())?;
+ let index_path=root.join("assets").join("indexes").join(format!("{asset_id}.json"));download(&c,index_url,&index_path,index["sha1"].as_str(),index["size"].as_u64())?;
  let asset_json:Value=serde_json::from_slice(&fs::read(&index_path).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
  let objects=asset_json["objects"].as_object().ok_or("Índice de assets inválido.")?;
  for obj in objects.values(){let hash=obj["hash"].as_str().ok_or("Asset sem hash.")?;if hash.len()<2{return Err("Hash de asset inválido.".into())}
  let url=format!("https://resources.download.minecraft.net/{}/{}", &hash[..2],hash);let path=root.join("assets").join("objects").join(&hash[..2]).join(hash);
- download(&c,&url,&path,Some(hash))?;count+=1;
+ download(&c,&url,&path,Some(hash),obj["size"].as_u64())?;count+=1;
  }
  Ok(format!("{count} ficheiros de bibliotecas/assets instalados; natives em {}",natives_dir.display()))
 }
