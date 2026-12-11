@@ -927,6 +927,7 @@ impl eframe::App for GojoLauncher {
                 ui.label("Gojo Launcher 0.6 • Instalação e diagnóstico Java");
                 ui.label("Modo offline: não requer conta Microsoft; servidores premium podem exigir autenticação.");
             });
+            }
             });
         });
     }
