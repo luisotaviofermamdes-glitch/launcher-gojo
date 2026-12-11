@@ -252,6 +252,51 @@ fn install_modrinth_project(project_id: &str, game_version: &str, loader: &str) 
     Ok(format!("Mod instalado: {}. Reinicia o Minecraft para o carregar.", file.filename))
 }
 
+fn import_local_mods() -> Result<String, String> {
+    let selected = rfd::FileDialog::new()
+        .set_title("Escolher mods do Minecraft")
+        .add_filter("Mods do Minecraft", &["jar"])
+        .pick_files()
+        .ok_or("Seleção de mods cancelada.")?;
+    let mods_dir = minecraft_dir()
+        .ok_or("Não encontrei a pasta APPDATA do Windows.")?
+        .join("mods");
+    fs::create_dir_all(&mods_dir)
+        .map_err(|e| format!("Não consegui criar a pasta mods: {e}"))?;
+    let mut installed = 0usize;
+    let mut skipped = 0usize;
+    for source in selected {
+        let is_jar = source.extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("jar"));
+        if !is_jar {
+            skipped += 1;
+            continue;
+        }
+        let name = source.file_name()
+            .ok_or("Um dos ficheiros selecionados não tem nome válido.")?;
+        let mut destination = mods_dir.join(name);
+        if destination.exists() {
+            let stem = source.file_stem().and_then(|s| s.to_str()).unwrap_or("mod");
+            let extension = source.extension().and_then(|s| s.to_str()).unwrap_or("jar");
+            let mut suffix = 1u32;
+            loop {
+                destination = mods_dir.join(format!("{stem}-{suffix}.{extension}"));
+                if !destination.exists() { break; }
+                suffix += 1;
+            }
+        }
+        fs::copy(&source, &destination)
+            .map_err(|e| format!("Não consegui copiar {}: {e}", source.display()))?;
+        installed += 1;
+    }
+    if installed == 0 {
+        return Err("Nenhum ficheiro .jar válido foi selecionado.".into());
+    }
+    Ok(format!("{installed} mod(s) copiado(s) para .minecraft\\mods. Reinicia o Minecraft para os carregar.{}",
+        if skipped > 0 { format!(" {skipped} ficheiro(s) ignorado(s).") } else { String::new() }))
+}
+
 fn open_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -608,6 +653,13 @@ impl eframe::App for GojoLauncher {
                 if ui.button("Abrir pasta .minecraft").clicked() {
                     self.status = match minecraft_dir().ok_or("APPDATA não encontrado.".to_string()).and_then(|p| open_folder(&p).map(|_| "A abrir .minecraft.".to_string())) {
                         Ok(m) => m, Err(e) => e,
+                    };
+                }
+                if ui.button("＋ Adicionar os meus mods (.jar)").clicked() {
+                    self.status = match import_local_mods() {
+                        Ok(message) => message,
+                        Err(error) if error == "Seleção de mods cancelada." => "Seleção de mods cancelada.".into(),
+                        Err(error) => format!("Erro ao adicionar mods: {error}"),
                     };
                 }
                 if ui.button("Abrir pasta mods").clicked() {
