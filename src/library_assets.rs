@@ -7,7 +7,6 @@ use zip::ZipArchive;
 
 fn client()->Result<Client,String>{Client::builder().user_agent("GojoLauncher/0.8").timeout(Duration::from_secs(240)).build().map_err(|e|e.to_string())}
 fn root()->Result<PathBuf,String>{Ok(PathBuf::from(std::env::var_os("APPDATA").ok_or("APPDATA não encontrado.")?).join(".minecraft"))}
-fn get_json(c:&Client,url:&str)->Result<Value,String>{c.get(url).send().map_err(|e|e.to_string())?.error_for_status().map_err(|e|e.to_string())?.json().map_err(|e|e.to_string())}
 fn download(c:&Client,url:&str,path:&Path,expected:Option<&str>)->Result<(),String>{
  if path.is_file(){if let Some(hash)=expected{let b=fs::read(path).map_err(|e|e.to_string())?;if format!("{:x}",Sha1::digest(&b)).eq_ignore_ascii_case(hash){return Ok(())}}else{return Ok(())}}
  let bytes=c.get(url).send().map_err(|e|format!("Download falhou: {e}"))?.error_for_status().map_err(|e|e.to_string())?.bytes().map_err(|e|e.to_string())?;
@@ -52,7 +51,7 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
  }
  let index=version.get("assetIndex").ok_or("Manifesto sem assetIndex.")?;let asset_id=index["id"].as_str().ok_or("ID de assets inválido.")?;let index_url=index["url"].as_str().ok_or("URL do índice de assets inválida.")?;
  let index_path=root.join("assets").join("indexes").join(format!("{asset_id}.json"));download(&c,index_url,&index_path,index["sha1"].as_str())?;
- let asset_json:Value=get_json(&c,&format!("file://{}",index_path.display())).or_else(|_|serde_json::from_slice(&fs::read(&index_path).map_err(|e|e.to_string())?).map_err(|e|e.to_string()))?;
+ let asset_json:Value=serde_json::from_slice(&fs::read(&index_path).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
  let objects=asset_json["objects"].as_object().ok_or("Índice de assets inválido.")?;
  for obj in objects.values(){let hash=obj["hash"].as_str().ok_or("Asset sem hash.")?;if hash.len()<2{return Err("Hash de asset inválido.".into())}
  let url=format!("https://resources.download.minecraft.net/{}/{}", &hash[..2],hash);let path=root.join("assets").join("objects").join(&hash[..2]).join(hash);
