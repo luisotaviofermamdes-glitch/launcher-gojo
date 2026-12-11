@@ -1,0 +1,58 @@
+name: Build Launcher Gojo (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-windows.yml"
+      - "README.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Launcher Gojo
+        uses: actions/checkout@v4
+
+      - name: Checkout Horizon source
+        uses: actions/checkout@v4
+        with:
+          repository: horizon-rust/horizon
+          path: horizon
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            horizon/launcher -> target
+
+      - name: Build release executable
+        shell: pwsh
+        run: cargo build --release --manifest-path horizon/launcher/Cargo.toml
+
+      - name: Rename executable
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "horizon/launcher/target/release/horizon-launcher.exe",
+            "horizon/target/release/horizon-launcher.exe"
+          )
+          $exe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) { throw "horizon-launcher.exe não foi encontrado após a compilação." }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item $exe "dist/Launcher-Gojo.exe"
+
+      - name: Upload Windows launcher
+        uses: actions/upload-artifact@v4
+        with:
+          name: Launcher-Gojo-Windows-x64
+          path: dist/Launcher-Gojo.exe
+          if-no-files-found: error
