@@ -183,6 +183,7 @@ $a = Get-StartApps | Where-Object {
 if ($a) { exit 0 } else { exit 1 }
 "#;
         Command::new("powershell.exe")
+            .creation_flags(0x08000000)
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .status().map(|s| s.success()).unwrap_or(false)
     }
@@ -227,7 +228,7 @@ fn open_official_download() -> Result<(), String> {
 #[derive(Deserialize)]
 struct VersionManifest { versions: Vec<VersionEntry> }
 #[derive(Deserialize)]
-struct VersionEntry { id: String, #[serde(rename = "type")] kind: String }
+struct VersionEntry { id: String }
 
 struct GojoLauncher {
     settings: Settings,
@@ -244,10 +245,17 @@ impl eframe::App for GojoLauncher {
         let mut style = (*ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
         style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(65, 92, 170);
+        style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(48, 62, 100);
+        style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(35, 40, 55);
+        style.visuals.panel_fill = egui::Color32::from_rgb(17, 20, 29);
+        style.visuals.window_fill = egui::Color32::from_rgb(22, 26, 38);
+        style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+        style.spacing.button_padding = egui::vec2(12.0, 8.0);
         style.visuals.selection.bg_fill = egui::Color32::from_rgb(65, 92, 170);
         ctx.set_style(style);
 
         egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(16.0);
                 ui.heading(egui::RichText::new("GOJO LAUNCHER").size(32.0).strong().color(egui::Color32::from_rgb(145, 170, 255)));
@@ -430,7 +438,7 @@ impl eframe::App for GojoLauncher {
                         Edition::Bedrock => match launch_edition(Edition::Bedrock) { Ok(m) => m, Err(e) => e },
                         Edition::Java => {
                             let username = self.settings.nickname.trim().to_string();
-                            if username.is_empty() || username.len() > 16
+                            if username.len() < 3 || username.len() > 16
                                 || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                             {
                                 "Escreve um nickname válido (3 a 16 letras, números ou _).".into()
@@ -452,11 +460,15 @@ impl eframe::App for GojoLauncher {
                 };
             }
             ui.add_space(10.0);
-            ui.label(egui::RichText::new(&self.status).color(egui::Color32::LIGHT_BLUE));
+            ui.group(|ui| {
+                ui.label(egui::RichText::new("ESTADO DO GOJO").strong().color(egui::Color32::from_rgb(145, 170, 255)));
+                ui.label(egui::RichText::new(&self.status).color(egui::Color32::LIGHT_BLUE));
+            });
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
                 ui.label("Gojo Launcher 0.6 • Instalação e diagnóstico Java");
                 ui.label("Modo offline: não requer conta Microsoft; servidores premium podem exigir autenticação.");
+            });
             });
         });
     }
@@ -464,7 +476,7 @@ impl eframe::App for GojoLauncher {
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([760.0, 540.0]).with_min_inner_size([640.0, 440.0]),
+        viewport: egui::ViewportBuilder::default().with_inner_size([900.0, 700.0]).with_min_inner_size([680.0, 520.0]),
         ..Default::default()
     };
     eframe::run_native("Launcher Gojo", options, Box::new(|_cc| Ok(Box::<GojoLauncher>::default())))
