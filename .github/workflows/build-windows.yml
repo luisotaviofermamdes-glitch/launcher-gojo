@@ -5,34 +5,51 @@ on:
   push:
     branches: [main]
     paths:
-      - "src/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
       - ".github/workflows/build-windows.yml"
+      - "README.md"
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build Windows x64
+    name: Build Horizon-based Gojo launcher
     runs-on: windows-latest
     steps:
-      - name: Checkout
+      - name: Checkout Gojo repository
         uses: actions/checkout@v4
+
+      - name: Checkout Horizon source
+        uses: actions/checkout@v4
+        with:
+          repository: horizon-rust/horizon
+          path: horizon
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            horizon/launcher -> target
 
-      - name: Build release executable
-        run: cargo build --release
+      - name: Build Horizon launcher
+        run: cargo build --release --manifest-path horizon/launcher/Cargo.toml
 
-      - name: Upload executable
+      - name: Locate and rename executable
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path horizon -Filter "horizon-launcher.exe" -Recurse -File |
+            Where-Object { $_.FullName -match "target\\release" } |
+            Select-Object -First 1
+          if (-not $exe) { throw "horizon-launcher.exe não foi encontrado." }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item $exe.FullName "dist/Launcher-Gojo.exe"
+
+      - name: Upload Windows launcher
         uses: actions/upload-artifact@v4
         with:
           name: Launcher-Gojo-Windows-x64
-          path: target/release/launcher-gojo.exe
+          path: dist/Launcher-Gojo.exe
           if-no-files-found: error
