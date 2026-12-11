@@ -107,7 +107,7 @@ fn launch_edition(edition: Edition) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
         let script = match edition {
-            Edition::Java => r#"
+            Edition::Java => r###"
 $paths = @(
   "$env:ProgramFiles(x86)\Minecraft Launcher\MinecraftLauncher.exe",
   "$env:ProgramFiles\Minecraft Launcher\MinecraftLauncher.exe",
@@ -125,8 +125,8 @@ if ($a -and $a.AppID) {
   exit 0
 }
 exit 2
-"#,
-            Edition::Bedrock => r#"
+"###,
+            Edition::Bedrock => r###"
 $pkg = Get-AppxPackage -Name 'Microsoft.MinecraftUWP' | Select-Object -First 1
 if ($pkg) {
   $app = Get-StartApps | Where-Object {
@@ -149,7 +149,7 @@ if ($a -and $a.AppID) {
   exit 0
 }
 exit 2
-"#,
+"###,
         };
         let output = Command::new("powershell.exe")
             .creation_flags(0x08000000)
