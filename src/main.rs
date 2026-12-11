@@ -126,23 +126,6 @@ fn detect_java() -> Result<String, String> {
     { Err("A deteção automática está disponível apenas no Windows.".into()) }
 }
 
-fn install_java_runtime() -> Result<String, String> {
-    #[cfg(target_os = "windows")]
-    {
-        let winget = Command::new("winget").creation_flags(0x08000000).args(["--version"]).output()
-            .map_err(|_| "O winget não está disponível. Atualiza o Instalador de Aplicações na Microsoft Store.".to_string())?;
-        if !winget.status.success() { return Err("O winget não está disponível neste Windows.".into()); }
-        Command::new("winget")
-            .creation_flags(0x08000000)
-            .args(["install", "--id", "EclipseAdoptium.Temurin.21.JRE", "--exact", "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"])
-            .spawn()
-            .map_err(|e| format!("Não consegui iniciar a instalação do Java 21: {e}"))?;
-        Ok("Instalador do Java 21 iniciado. Aguarda a conclusão e reinicia o Gojo Launcher.".into())
-    }
-    #[cfg(not(target_os = "windows"))]
-    { Err("A instalação automática está disponível apenas no Windows.".into()) }
-}
-
 fn open_minecraft_store() -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
@@ -236,14 +219,31 @@ struct GojoLauncher {
     available_versions: Vec<String>,
     launch_receiver: Option<Receiver<Result<String, String>>>,
     launching: bool,
+    selected_java_major: u64,
+    java_install_receiver: Option<Receiver<Result<String, String>>>,
+    java_installing: bool,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false } }
 }
 
 impl eframe::App for GojoLauncher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let java_install_result = self.java_install_receiver.as_ref().map(|receiver| receiver.try_recv());
+        match java_install_result {
+            Some(Ok(result)) => {
+                self.status = match result { Ok(message) => message, Err(error) => format!("Erro ao instalar Java: {error}") };
+                self.java_installing = false;
+                self.java_install_receiver = None;
+            }
+            Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                self.status = "A instalação do Java terminou inesperadamente.".into();
+                self.java_installing = false;
+                self.java_install_receiver = None;
+            }
+            Some(Err(mpsc::TryRecvError::Empty)) | None => {}
+        }
         let launch_result = self.launch_receiver.as_ref().map(|receiver| receiver.try_recv());
         match launch_result {
             Some(Ok(result)) => {
@@ -443,8 +443,31 @@ impl eframe::App for GojoLauncher {
                     if ui.button("Verificar Java instalado").clicked() {
                         self.status = match detect_java() { Ok(v) => format!("Java OK: {v}"), Err(e) => e };
                     }
-                    if ui.button("Instalar Java 21 (Temurin)").clicked() {
-                        self.status = match install_java_runtime() { Ok(v) => v, Err(e) => e };
+                    ui.label("Versão Java:");
+                    egui::ComboBox::from_id_salt("gojo_java_major")
+                        .selected_text(format!("Java {}", self.selected_java_major))
+                        .show_ui(ui, |ui| {
+                            for major in 8..=26 {
+                                ui.selectable_value(&mut self.selected_java_major, major, format!("Java {major}"));
+                            }
+                        });
+                    let installed = crate::java_launcher::installed_java_majors();
+                    if installed.is_empty() {
+                        ui.label("Runtimes geridos pelo Gojo: nenhum instalado.");
+                    } else {
+                        ui.label(format!("Java instalado pelo Gojo: {}", installed.iter().map(u64::to_string).collect::<Vec<_>>().join(", ")));
+                    }
+                    if ui.add_enabled(!self.java_installing, egui::Button::new(if self.java_installing { "A INSTALAR JAVA..." } else { "⬇  INSTALAR JAVA SELECIONADO" })).clicked() {
+                        let major = self.selected_java_major;
+                        let (sender, receiver) = mpsc::channel();
+                        self.java_install_receiver = Some(receiver);
+                        self.java_installing = true;
+                        self.status = format!("A transferir e instalar Java {major} dentro do Gojo...");
+                        std::thread::spawn(move || {
+                            let result = crate::java_launcher::install_java_major(major)
+                                .map(|path| format!("Java {major} instalado no Gojo: {}", path.display()));
+                            let _ = sender.send(result);
+                        });
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
