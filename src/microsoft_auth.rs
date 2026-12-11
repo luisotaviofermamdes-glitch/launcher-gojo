@@ -75,6 +75,7 @@ struct XstsRequest<'a> {
     token_type: &'a str,
 }
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct MinecraftLogin<'a> {
     identity_token: String,
     #[serde(skip_serializing_if = "Option::is_none")]
