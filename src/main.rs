@@ -348,8 +348,12 @@ fn install_modrinth_project_tree(
                 client, dep_project_id, dependency_version, game_version, loader,
                 mods_dir, installed, downloaded, depth + 1,
             )?;
-        } else if dependency_version.is_some() {
-            return Err("O Modrinth indicou uma dependência obrigatória sem identificador de projeto.".into());
+        } else if let Some(dep_version_id) = dependency_version {
+            let version_key = format!("version:{dep_version_id}");
+            install_modrinth_project_tree(
+                client, &version_key, Some(dep_version_id), game_version, loader,
+                mods_dir, installed, downloaded, depth + 1,
+            )?;
         }
     }
 
