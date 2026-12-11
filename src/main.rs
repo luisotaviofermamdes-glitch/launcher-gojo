@@ -264,7 +264,7 @@ impl eframe::App for GojoLauncher {
             ui.add_space(10.0);
             egui::Frame::new()
                 .fill(egui::Color32::from_rgb(24, 31, 49))
-                .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(62, 79, 119)))
+                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(62, 79, 119)))
                 .corner_radius(egui::CornerRadius::same(16))
                 .inner_margin(egui::Margin::same(20))
                 .show(ui, |ui| {
