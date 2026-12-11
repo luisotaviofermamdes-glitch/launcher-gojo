@@ -116,7 +116,7 @@ fn detect_java() -> Result<String, String> {
             .map_err(|e| format!("Não consegui verificar o Java: {e}"))?;
         if !output.status.success() { return Err("Java não encontrado. Instala o Java 21 e tenta novamente.".into()); }
         let path = String::from_utf8_lossy(&output.stdout).lines().next().unwrap_or("").trim().to_string();
-        let version = Command::new("java").arg("-version").output()
+        let version = Command::new("java").creation_flags(0x08000000).arg("-version").output()
             .map_err(|e| format!("Java encontrado, mas não iniciou: {e}"))?;
         let details = String::from_utf8_lossy(&version.stderr);
         let first = details.lines().next().unwrap_or("Java instalado");
@@ -161,7 +161,7 @@ fn open_folder(path: &PathBuf) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         fs::create_dir_all(path).map_err(|e| format!("Não consegui criar a pasta: {e}"))?;
-        Command::new("explorer.exe").arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+        Command::new("explorer.exe").creation_flags(0x08000000).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
     #[cfg(not(target_os = "windows"))]
     { let _ = path; Err("Esta função está disponível apenas no Windows.".into()) }
