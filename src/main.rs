@@ -273,7 +273,7 @@ fn open_official_download() -> Result<(), String> {
 }
 
 
-##[derive(Deserialize)]
+#[derive(Deserialize)]
 struct VersionManifest { versions: Vec<VersionEntry> }
 #[derive(Deserialize)]
 struct VersionEntry { id: String, #[serde(rename = "type")] kind: String }
