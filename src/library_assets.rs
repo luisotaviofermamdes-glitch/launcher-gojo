@@ -61,7 +61,7 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
     let rel=safe_rel(rel.to_str().unwrap_or_default())?;
     let path=root.join("libraries").join(&rel);
     let base=lib["url"].as_str().unwrap_or("https://libraries.minecraft.net/");
-    let url=format!("{}{}",base.trim_end_matches('/'),format!("/{}/",rel.to_string_lossy()).trim_start_matches('/'));
+    let url=format!("{}/{}",base.trim_end_matches('/'),rel.to_string_lossy());
     download(&c,&url,&path,None)?;count+=1;
    }
   }
