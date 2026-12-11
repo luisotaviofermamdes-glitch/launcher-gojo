@@ -127,7 +127,7 @@ fn install_java_runtime(required: u64) -> Result<PathBuf, String> {
     fs::create_dir_all(&runtime_dir)
         .map_err(|e| format!("Não consegui criar a pasta do Java: {e}"))?;
 
-    let archive_path = runtime_dir.with_extension("zip");
+    let archive_path = runtime_dir.with_file_name(format!("java-{required}.zip"));
     let url = format!(
         "https://api.adoptium.net/v3/binary/latest/{required}/ga/windows/x64/jre/hotspot/normal/eclipse"
     );
