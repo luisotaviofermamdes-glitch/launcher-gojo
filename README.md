@@ -1,5 +1,7 @@
 # Launcher Gojo
 
+**Estado:** protótipo Windows em desenvolvimento; não é ainda um launcher completo independente.
+
 Launcher para Windows em desenvolvimento, com interface própria em Rust/egui.
 
 ## Já implementado nesta versão
@@ -9,14 +11,21 @@ Launcher para Windows em desenvolvimento, com interface própria em Rust/egui.
 - Preferências guardadas localmente (versão Java escolhida e RAM desejada).
 - Escolha de versão preferida e memória desejada guardadas localmente.
 - Atalho para a página oficial de download do Minecraft.
+- Atalhos para os instaladores oficiais do Fabric e Forge e para as aplicações Modrinth e CurseForge.
+- Atalho para a página oficial de download/instalação do Bedrock.
 
 ## Ainda não implementado
 - Login/autorização Microsoft dentro do Gojo Launcher.
 - Instalação/download de versões Java, runtime Java e bibliotecas.
 - Iniciar diretamente a versão selecionada e aplicar o limite de RAM.
 - Instalação de Forge/Fabric/modpacks.
-- Instalação automática do Bedrock.
+- Instalação automática do Bedrock (a instalação/licença é gerida pela Microsoft Store/Xbox).
 - Deteção de conta/licença e testes de execução em PCs reais.
+
+## Login Microsoft e funcionalidades pendentes
+O login Microsoft/Xbox/Minecraft ainda não foi integrado. Para isso, é necessário configurar uma aplicação OAuth Microsoft com o respetivo Client ID e implementar o fluxo de autenticação e validação de propriedade do Minecraft. Não se deve colocar segredos privados no repositório.
+
+Os atalhos Fabric/Forge/Modrinth/CurseForge abrem os sites oficiais; não fazem instalação automática nem gestão de mods dentro do Gojo nesta versão.
 
 ## Limites dos perfis locais
 O nickname guardado é apenas um perfil local de conveniência. Não é uma conta Microsoft, não autentica o jogador e não permite entrar em servidores que exigem autenticação oficial. Não há bypass de autenticação.
