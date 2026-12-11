@@ -1,6 +1,6 @@
 //! Montagem e execução dos argumentos JVM a partir do version.json oficial, incluindo modo offline.
 use serde_json::Value;
-use std::{fs,path::{Path,PathBuf},process::{Child,Command,Stdio}};
+use std::{fs,io,path::{Path,PathBuf},process::{Child,Command,Stdio},time::Duration};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -107,12 +107,69 @@ fn java_candidates() -> Vec<PathBuf> {
     candidates
 }
 
+#[cfg(target_os = "windows")]
+fn install_java_runtime(required: u64) -> Result<PathBuf, String> {
+    let appdata = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .ok_or("APPDATA não encontrado para instalar o Java.")?;
+    let runtime_dir = appdata.join("GojoLauncher").join("runtimes").join(format!("java-{required}"));
+    if let Ok(entries) = fs::read_dir(&runtime_dir) {
+        for entry in entries.flatten() {
+            let java = entry.path().join("bin").join("java.exe");
+            if java.is_file() { return Ok(java); }
+        }
+    }
+
+    if runtime_dir.exists() {
+        fs::remove_dir_all(&runtime_dir)
+            .map_err(|e| format!("Não consegui limpar a instalação incompleta do Java: {e}"))?;
+    }
+    fs::create_dir_all(&runtime_dir)
+        .map_err(|e| format!("Não consegui criar a pasta do Java: {e}"))?;
+
+    let archive_path = runtime_dir.with_extension("zip");
+    let url = format!(
+        "https://api.adoptium.net/v3/binary/latest/{required}/ga/windows/x64/jre/hotspot/normal/eclipse"
+    );
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(600))
+        .build()
+        .map_err(|e| format!("Não consegui preparar o download do Java: {e}"))?;
+    let mut response = client.get(url).send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|e| format!("Não consegui transferir o Java {required}: {e}"))?;
+    let mut archive_file = fs::File::create(&archive_path)
+        .map_err(|e| format!("Não consegui guardar o instalador do Java: {e}"))?;
+    io::copy(&mut response, &mut archive_file)
+        .map_err(|e| format!("O download do Java ficou incompleto: {e}"))?;
+    drop(archive_file);
+
+    let archive_file = fs::File::open(&archive_path)
+        .map_err(|e| format!("Não consegui abrir o pacote do Java: {e}"))?;
+    let mut archive = zip::ZipArchive::new(archive_file)
+        .map_err(|e| format!("O pacote do Java está inválido: {e}"))?;
+    archive.extract(&runtime_dir)
+        .map_err(|e| format!("Não consegui extrair o Java: {e}"))?;
+    let _ = fs::remove_file(&archive_path);
+
+    for entry in fs::read_dir(&runtime_dir).map_err(|e| e.to_string())?.flatten() {
+        let java = entry.path().join("bin").join("java.exe");
+        if java.is_file() { return Ok(java); }
+    }
+    Err(format!("O Java {required} foi transferido, mas não encontrei java.exe na instalação."))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn install_java_runtime(required: u64) -> Result<PathBuf, String> {
+    Err(format!("Esta versão precisa do Java {required}. A instalação automática está disponível no Windows."))
+}
+
 fn find_java(version_id: &str, meta: &Value) -> Result<PathBuf, String> {
     let required = java_major(version_id, meta);
     for candidate in java_candidates() {
         if java_version_of(&candidate) == Some(required) { return Ok(candidate); }
     }
-    Err(format!("Esta versão do Minecraft precisa do Java {required}. Instala essa versão do Java e reinicia o Gojo."))
+    install_java_runtime(required)
 }
 
 /// Constrói o processo Java para um perfil local/offline.
