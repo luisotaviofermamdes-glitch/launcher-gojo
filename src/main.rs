@@ -92,6 +92,17 @@ fn check_java_launcher() -> bool {
     { false }
 }
 
+
+fn open_url(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd").args(["/C", "start", "", url]).spawn()
+            .map(|_| ()).map_err(|e| format!("Não consegui abrir o navegador: {e}"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = url; Err("A abertura automática de links está configurada apenas para Windows.".into()) }
+}
+
 fn open_official_download() -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -227,6 +238,27 @@ impl eframe::App for GojoLauncher {
                     };
                 }
             });
+            ui.add_space(10.0);
+            ui.collapsing("Instaladores oficiais e mods", |ui| {
+                ui.label("Estes botões abrem os sites oficiais; o Gojo ainda não instala loaders ou mods sozinho.");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Fabric Installer").clicked() {
+                        self.status = match open_url("https://fabricmc.net/use/installer/") { Ok(()) => "A abrir o instalador oficial do Fabric.".into(), Err(e) => e };
+                    }
+                    if ui.button("Forge Installer").clicked() {
+                        self.status = match open_url("https://files.minecraftforge.net/") { Ok(()) => "A abrir o site oficial do Forge.".into(), Err(e) => e };
+                    }
+                    if ui.button("Modrinth").clicked() {
+                        self.status = match open_url("https://modrinth.com/app") { Ok(()) => "A abrir o Modrinth.".into(), Err(e) => e };
+                    }
+                    if ui.button("CurseForge").clicked() {
+                        self.status = match open_url("https://www.curseforge.com/download/app") { Ok(()) => "A abrir o CurseForge.".into(), Err(e) => e };
+                    }
+                    if ui.button("Minecraft Bedrock").clicked() {
+                        self.status = match open_url("https://www.minecraft.net/download") { Ok(()) => "A abrir a página oficial do Minecraft para obter o Bedrock.".into(), Err(e) => e };
+                    }
+                });
+            });
             ui.add_space(8.0);
             if ui.button(egui::RichText::new("▶  JOGAR").size(20.0).strong()).clicked() {
                 let saved = save_settings(&self.settings);
@@ -239,7 +271,7 @@ impl eframe::App for GojoLauncher {
             ui.label(egui::RichText::new(&self.status).color(egui::Color32::LIGHT_BLUE));
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
-                ui.label("Gojo Launcher 0.3 • Perfis locais e preferências guardadas");
+                ui.label("Gojo Launcher 0.4 • Perfis, ferramentas e instaladores oficiais");
                 ui.label("Nota: perfil local não substitui autenticação Microsoft nem permite entrar em servidores premium.");
             });
         });
