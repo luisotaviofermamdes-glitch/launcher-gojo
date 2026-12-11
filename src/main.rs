@@ -199,7 +199,8 @@ fn fetch_release_versions() -> Result<Vec<String>, String> {
         return Err(format!("O servidor de versões respondeu: {}", response.status()));
     }
     let manifest: VersionManifest = response.json().map_err(|e| format!("Manifesto inválido: {e}"))?;
-    Ok(manifest.versions.into_iter().filter(|v| v.kind == "release").map(|v| v.id).take(100).collect())
+    // O manifesto v2 inclui releases, snapshots, betas e alphas históricas.
+    Ok(manifest.versions.into_iter().map(|v| v.id).collect())
 }
 
 fn open_url(url: &str) -> Result<(), String> {
@@ -235,7 +236,7 @@ struct GojoLauncher {
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into(), "1.21.10".into(), "1.21.8".into(), "1.20.1".into()] } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()] } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -304,8 +305,8 @@ impl eframe::App for GojoLauncher {
                     ui.separator();
                     ui.label("Modo offline: não precisas de iniciar sessão com Microsoft.");
                     ui.separator();
-                    ui.label("Versão preferida (lista oficial de lançamentos Mojang)");
-                    if ui.button("Atualizar lista de versões").clicked() {
+                    ui.label("Versão do Minecraft (releases, snapshots e versões históricas)");
+                    if ui.button("Carregar todas as versões oficiais").clicked() {
                         match fetch_release_versions() {
                             Ok(versions) => { self.available_versions = versions; self.status = "Lista oficial de versões atualizada.".into(); }
                             Err(e) => self.status = e,
