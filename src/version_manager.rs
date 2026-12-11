@@ -73,21 +73,26 @@ pub fn install_client_version(version_id: &str) -> Result<PathBuf, String> {
     let manifest: VersionManifest = fetch_json(&client, MANIFEST_URL)?;
     let entry = manifest.versions.into_iter().find(|v| v.id == version_id)
         .ok_or_else(|| format!("A versão {version_id} não consta no manifesto oficial."))?;
-    let metadata: VersionMetadata = fetch_json(&client, &entry.url)?;
-    if metadata.id != version_id { return Err("O manifesto devolveu uma versão diferente da pedida.".into()); }
+    let metadata: serde_json::Value = fetch_json(&client, &entry.url)?;
+    if metadata["id"].as_str() != Some(version_id) { return Err("O manifesto devolveu uma versão diferente da pedida.".into()); }
+    let download = &metadata["downloads"]["client"];
+    let url = download["url"].as_str().ok_or("URL do client.jar ausente.")?;
+    let expected_size = download["size"].as_u64().ok_or("Tamanho do client.jar ausente.")?;
+    let expected_sha1 = download["sha1"].as_str().ok_or("SHA-1 do client.jar ausente.")?;
     let root = minecraft_root()?.join("versions").join(version_id);
     let json_path = root.join(format!("{version_id}.json"));
     let jar_path = root.join(format!("{version_id}.jar"));
+    // Preserva o version.json integral: libraries, assetIndex, arguments, mainClass, etc.
     let metadata_bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
     write_atomic(&json_path, &metadata_bytes)?;
-    let response = client.get(&metadata.downloads.client.url).send()
+    let response = client.get(url).send()
         .map_err(|e| format!("Falha ao descarregar o client.jar: {e}"))?
         .error_for_status().map_err(|e| format!("Download do client.jar falhou: {e}"))?;
     let bytes = response.bytes().map_err(|e| format!("Não consegui ler o client.jar: {e}"))?;
-    if bytes.len() as u64 != metadata.downloads.client.size {
+    if bytes.len() as u64 != expected_size {
         return Err("O tamanho do client.jar não corresponde ao manifesto Mojang.".into());
     }
-    if !sha1_hex(&bytes).eq_ignore_ascii_case(&metadata.downloads.client.sha1) {
+    if !sha1_hex(&bytes).eq_ignore_ascii_case(expected_sha1) {
         return Err("A validação SHA-1 do client.jar falhou; ficheiro rejeitado.".into());
     }
     write_atomic(&jar_path, &bytes)?;
