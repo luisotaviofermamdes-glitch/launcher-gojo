@@ -43,6 +43,10 @@ jobs:
       - name: Build release executable
         run: cargo build --release --target x86_64-pc-windows-msvc
 
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
       - name: Prepare distribution folder
         shell: pwsh
         run: |
@@ -56,6 +60,12 @@ jobs:
           "@ | Set-Content "dist/LEIA-ME.txt" -Encoding UTF8
           Compress-Archive -Path "dist/*" -DestinationPath "Launcher-Gojo-Windows-x64.zip" -Force
 
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "scripts\gojo-installer.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload executable and package
         uses: actions/upload-artifact@v4
         with:
@@ -65,4 +75,5 @@ jobs:
             dist/vc_redist.x64.exe
             dist/LEIA-ME.txt
             Launcher-Gojo-Windows-x64.zip
+            Gojo-Setup-Windows-x64.exe
           if-no-files-found: error
