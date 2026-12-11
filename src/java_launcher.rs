@@ -173,10 +173,45 @@ fn find_java(version_id: &str, meta: &Value) -> Result<PathBuf, String> {
 }
 
 /// Constrói o processo Java para um perfil local/offline.
+/// Resolve a herança dos perfis Fabric/Forge/NeoForge/Quilt sobre a versão vanilla.
+pub fn resolved_version_metadata(version_id:&str)->Result<(Value,String),String>{
+ if !safe(version_id){return Err("Perfil contém caracteres inválidos.".into())}
+ let root=game_root()?;
+ let child_path=root.join("versions").join(version_id).join(format!("{version_id}.json"));
+ let child:Value=serde_json::from_slice(&fs::read(&child_path).map_err(|_|"Versão ainda não instalada.")?).map_err(|e|e.to_string())?;
+ let Some(parent_id)=child["inheritsFrom"].as_str() else{return Ok((child,version_id.to_string()))};
+ if !safe(parent_id){return Err("Versão base do perfil inválida.".into())}
+ let parent_path=root.join("versions").join(parent_id).join(format!("{parent_id}.json"));
+ let parent:Value=serde_json::from_slice(&fs::read(&parent_path).map_err(|_|format!("A versão base {parent_id} não está instalada."))?).map_err(|e|e.to_string())?;
+ let mut merged=parent;
+ if let (Some(dst),Some(src))=(merged.as_object_mut(),child.as_object()){
+  for (key,value) in src{
+   if key=="libraries"{
+    let mut libs=dst.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    libs.extend(value.as_array().cloned().unwrap_or_default());
+    dst.insert(key.clone(),Value::Array(libs));
+   }else if key=="arguments"{
+    let mut args=dst.get(key).and_then(Value::as_object).cloned().unwrap_or_default();
+    if let Some(child_args)=value.as_object(){
+     for (arg_key,arg_value) in child_args{
+      if arg_key=="jvm"{
+       let mut combined=args.get(arg_key).and_then(Value::as_array).cloned().unwrap_or_default();
+       combined.extend(arg_value.as_array().cloned().unwrap_or_default());
+       args.insert(arg_key.clone(),Value::Array(combined));
+      }else{args.insert(arg_key.clone(),arg_value.clone());}
+     }
+    }
+    dst.insert(key.clone(),Value::Object(args));
+   }else{dst.insert(key.clone(),value.clone());}
+  }
+ }
+ Ok((merged,parent_id.to_string()))
+}
+
 pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Command,String>{
  if !safe(version_id)||!safe(&auth.username)||!safe(&auth.uuid){return Err("Versão ou perfil contém caracteres inválidos.".into())}
  let root=game_root()?;let version_dir=root.join("versions").join(version_id);
- let meta:Value=serde_json::from_slice(&fs::read(version_dir.join(format!("{version_id}.json"))).map_err(|_|"Versão ainda não instalada.")?).map_err(|e|e.to_string())?;
+ let (meta,base_version_id)=resolved_version_metadata(version_id)?;
  let main=meta["mainClass"].as_str().ok_or("Manifesto sem mainClass.")?;
  let java=find_java(version_id,&meta)?;
  let natives=version_dir.join("natives");
@@ -188,7 +223,7 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
    classpath.push(root.join("libraries").join(path));
   }
  }}
- classpath.push(version_dir.join(format!("{version_id}.jar")));
+ classpath.push(root.join("versions").join(&base_version_id).join(format!("{base_version_id}.jar")));
  let classpath=classpath.iter().map(|p|p.to_string_lossy().to_string()).collect::<Vec<_>>().join(";");
  // Versões antigas podem não declarar assetIndex; nesses casos não bloqueamos
  // o arranque por exigir um ficheiro que o manifesto nunca forneceu.
@@ -243,11 +278,17 @@ pub fn launch_java(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Child,St
  let root=game_root()?;
  let version_dir=root.join("versions").join(version_id);
  let json_path=version_dir.join(format!("{version_id}.json"));
- let jar_path=version_dir.join(format!("{version_id}.jar"));
- if !json_path.is_file() || !jar_path.is_file() {
+ if !json_path.is_file(){crate::version_manager::install_client_version(version_id)?;}
+ let child:Value=serde_json::from_slice(&fs::read(&json_path).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+ if let Some(parent_id)=child["inheritsFrom"].as_str(){
+  let parent_dir=root.join("versions").join(parent_id);
+  if !parent_dir.join(format!("{parent_id}.json")).is_file()||!parent_dir.join(format!("{parent_id}.jar")).is_file(){
+   crate::version_manager::install_client_version(parent_id)?;
+  }
+ }else if !version_dir.join(format!("{version_id}.jar")).is_file(){
   crate::version_manager::install_client_version(version_id)?;
  }
- // Só depois do JSON existir é que podemos resolver bibliotecas, natives e assets.
+ // Instala bibliotecas do perfil e da versão vanilla herdada.
  crate::library_assets::install_libraries_and_assets(version_id)?;
  build_java_command(version_id,auth,ram_gb)?.spawn().map_err(|e|format!("Não consegui iniciar o Minecraft: {e}. O registo fica em %APPDATA%\\GojoLauncher\\logs\\latest.log"))
 }
