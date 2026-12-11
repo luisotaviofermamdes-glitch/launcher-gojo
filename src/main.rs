@@ -40,6 +40,54 @@ impl Default for Settings {
     }
 }
 
+fn apply_performance_preset() -> Result<String, String> {
+    let appdata = std::env::var_os("APPDATA").ok_or("APPDATA não encontrado.")?;
+    let game_dir = PathBuf::from(appdata).join(".minecraft");
+    fs::create_dir_all(&game_dir).map_err(|e| format!("Não consegui criar a pasta do Minecraft: {e}"))?;
+    let options_path = game_dir.join("options.txt");
+    let backup_path = game_dir.join("options.txt.gojo-backup");
+    if options_path.is_file() && !backup_path.exists() {
+        fs::copy(&options_path, &backup_path).map_err(|e| format!("Não consegui criar cópia das opções: {e}"))?;
+    }
+    let preset = [
+        ("graphics", "0"),
+        ("renderDistance", "6"),
+        ("simulationDistance", "4"),
+        ("particles", "1"),
+        ("clouds", "0"),
+        ("biomeBlendRadius", "0"),
+        ("entityShadows", "false"),
+        ("entityDistanceScaling", "0.75"),
+        ("mipmapLevels", "0"),
+        ("ao", "0"),
+    ];
+    let existing = if options_path.is_file() {
+        fs::read_to_string(&options_path).map_err(|e| format!("Não consegui ler as opções do Minecraft: {e}"))?
+    } else {
+        String::new()
+    };
+    let mut output = Vec::new();
+    let mut applied = std::collections::HashSet::new();
+    for line in existing.lines() {
+        if let Some((key, _)) = line.split_once(':') {
+            if let Some((_, value)) = preset.iter().find(|(name, _)| *name == key) {
+                output.push(format!("{key}:{value}"));
+                applied.insert(key);
+                continue;
+            }
+        }
+        output.push(line.to_string());
+    }
+    for (key, value) in preset {
+        if !applied.contains(key) {
+            output.push(format!("{key}:{value}"));
+        }
+    }
+    fs::write(&options_path, output.join("\n") + "\n")
+        .map_err(|e| format!("Não consegui guardar as opções otimizadas: {e}"))?;
+    Ok("Otimização aplicada: gráficos rápidos, 6 chunks de renderização, 4 de simulação, menos partículas e sombras desligadas. Cópia original: options.txt.gojo-backup.".into())
+}
+
 fn settings_path() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("GojoLauncher").join("settings.json"))
 }
@@ -762,7 +810,14 @@ impl eframe::App for GojoLauncher {
                         });
                     ui.add_space(8.0);
                     ui.label("Memória máxima desejada para Java");
-                    ui.add(egui::Slider::new(&mut self.settings.ram_gb, 1..=8).suffix(" GB"));
+                    ui.add(egui::Slider::new(&mut self.settings.ram_gb, 1..=4).suffix(" GB"));
+                    ui.label("Em computadores com 4 GB de RAM, recomenda-se deixar 2 GB para o Minecraft.");
+                    if ui.button("⚡ APLICAR OTIMIZAÇÃO DE DESEMPENHO").clicked() {
+                        self.status = match apply_performance_preset() {
+                            Ok(message) => message,
+                            Err(error) => error,
+                        };
+                    }
                 } else {
                     ui.label("O Bedrock é iniciado pela aplicação oficial instalada no Windows.");
                 }
