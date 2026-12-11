@@ -91,7 +91,7 @@ pub fn install(loader: &str, minecraft_version: &str) -> Result<String, String> 
                 .text().map_err(|e| e.to_string())?;
             let prefix = format!("{neo_mc}.");
             let version = metadata.split("<version>").skip(1).filter_map(|s| s.split("</version>").next())
-                .filter(|v| v.starts_with(&prefix)).last()
+                .filter(|v| v.starts_with(&prefix)).next_back()
                 .ok_or("Não encontrei uma versão NeoForge compatível com este Minecraft.")?;
             let filename = format!("neoforge-{version}-installer.jar");
             (format!("https://maven.neoforged.net/releases/net/neoforged/neoforge/{version}/{filename}"),
@@ -100,7 +100,7 @@ pub fn install(loader: &str, minecraft_version: &str) -> Result<String, String> 
         "quilt" => {
             let url = "https://quiltmc.org/api/v1/download-latest-installer/java".to_string();
             (url, "quilt-installer.jar".into(),
-             vec!["install".into(), "client".into(), "--minecraft".into(), minecraft_version.into(), "--install-dir".into(), root.to_string_lossy().to_string()])
+             vec!["install".into(), "client".into(), minecraft_version.into(), format!("--install-dir={}", root.to_string_lossy())])
         }
         _ => return Err("Loader desconhecido. Escolhe Fabric, Forge, NeoForge ou Quilt.".into()),
     };
