@@ -649,6 +649,56 @@ impl eframe::App for GojoLauncher {
                 }
             });
             ui.add_space(12.0);
+            ui.add_space(8.0);
+            let play_label = if self.launching { "A PREPARAR O MINECRAFT..." } else { "▶  JOGAR" };
+            if ui.add_enabled(
+                !self.launching,
+                egui::Button::new(egui::RichText::new(play_label).size(21.0).strong())
+                    .fill(egui::Color32::from_rgb(67, 94, 164))
+                    .min_size(egui::vec2(ui.available_width(), 54.0))
+            ).clicked() {
+                match self.settings.edition {
+                    Edition::Bedrock => {
+                        self.status = match launch_edition(Edition::Bedrock) { Ok(m) => m, Err(e) => e };
+                            Edition::Java => {
+                        let username = self.settings.nickname.trim().to_string();
+                        if username.len() < 3 || username.len() > 16
+                            || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        {
+                            self.status = "Escreve um nickname válido (3 a 16 letras, números ou _).".into();
+                        } else {
+                            match save_settings(&self.settings) {
+                                Err(error) => self.status = format!("Não consegui guardar as definições: {error}"),
+                                Ok(()) => {
+                                    let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
+                                    let mut bytes = [0u8; 16];
+                                    for (i, chunk) in digest.as_bytes().as_chunks::<2>().0.iter().enumerate() {
+                                        bytes[i] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap_or("00"), 16).unwrap_or(0);
+                                    }
+                                    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+                                    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                                    let hex = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                                    let uuid = format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]);
+                                    let player = crate::java_launcher::PlayerAuth { username, uuid, access_token: "0".into() };
+                                    let version = self.settings.java_version.clone();
+                                    let ram = self.settings.ram_gb;
+                                    let (sender, receiver) = mpsc::channel();
+                                    self.launch_receiver = Some(receiver);
+                                    self.launching = true;
+                                    self.status = format!("A preparar Minecraft {version}. A transferir/verificar ficheiros; isto pode demorar na primeira vez...");
+                                    // Downloads and startup run off the UI thread so the window stays responsive.
+                                    std::thread::spawn(move || {
+                                        let result = crate::java_launcher::launch_java(&version, &player, ram)
+                                            .map(|_| format!("Minecraft Java {version} iniciado em modo offline. Registo: %APPDATA%\\GojoLauncher\\logs\\latest.log"));
+                                        let _ = sender.send(result);
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            ui.add_space(12.0);
             if self.settings.edition == Edition::Java
                 && ui.button("⬇  INSTALAR VERSÃO JAVA COMPLETA").clicked()
             {
@@ -875,57 +925,6 @@ impl eframe::App for GojoLauncher {
                     if ui.button("Catálogo Modrinth no navegador").clicked() { self.status = match open_url("https://modrinth.com/mods") { Ok(()) => "A abrir o catálogo Modrinth.".into(), Err(e) => e }; }
                 });
             });
-            }
-            if self.active_tab == "home" {
-            ui.add_space(8.0);
-            let play_label = if self.launching { "A PREPARAR O MINECRAFT..." } else { "▶  JOGAR" };
-            if ui.add_enabled(
-                !self.launching,
-                egui::Button::new(egui::RichText::new(play_label).size(21.0).strong())
-                    .fill(egui::Color32::from_rgb(67, 94, 164))
-                    .min_size(egui::vec2(ui.available_width(), 54.0))
-            ).clicked() {
-                match self.settings.edition {
-                    Edition::Bedrock => {
-                        self.status = match launch_edition(Edition::Bedrock) { Ok(m) => m, Err(e) => e };
-                    }
-                    Edition::Java => {
-                        let username = self.settings.nickname.trim().to_string();
-                        if username.len() < 3 || username.len() > 16
-                            || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-                        {
-                            self.status = "Escreve um nickname válido (3 a 16 letras, números ou _).".into();
-                        } else {
-                            match save_settings(&self.settings) {
-                                Err(error) => self.status = format!("Não consegui guardar as definições: {error}"),
-                                Ok(()) => {
-                                    let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
-                                    let mut bytes = [0u8; 16];
-                                    for (i, chunk) in digest.as_bytes().as_chunks::<2>().0.iter().enumerate() {
-                                        bytes[i] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap_or("00"), 16).unwrap_or(0);
-                                    }
-                                    bytes[6] = (bytes[6] & 0x0f) | 0x30;
-                                    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-                                    let hex = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-                                    let uuid = format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]);
-                                    let player = crate::java_launcher::PlayerAuth { username, uuid, access_token: "0".into() };
-                                    let version = self.settings.java_version.clone();
-                                    let ram = self.settings.ram_gb;
-                                    let (sender, receiver) = mpsc::channel();
-                                    self.launch_receiver = Some(receiver);
-                                    self.launching = true;
-                                    self.status = format!("A preparar Minecraft {version}. A transferir/verificar ficheiros; isto pode demorar na primeira vez...");
-                                    // Downloads and startup run off the UI thread so the window stays responsive.
-                                    std::thread::spawn(move || {
-                                        let result = crate::java_launcher::launch_java(&version, &player, ram)
-                                            .map(|_| format!("Minecraft Java {version} iniciado em modo offline. Registo: %APPDATA%\\GojoLauncher\\logs\\latest.log"));
-                                        let _ = sender.send(result);
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
             }
             ui.add_space(10.0);
             egui::Frame::new()
