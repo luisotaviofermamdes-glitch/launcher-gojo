@@ -212,13 +212,14 @@ struct ModrinthVersion {
     files: Vec<ModrinthFile>,
 }
 
-fn search_modrinth(query: &str) -> Result<Vec<ModrinthHit>, String> {
+fn search_modrinth(query: &str, loader: &str) -> Result<Vec<ModrinthHit>, String> {
     let client = reqwest::blocking::Client::builder()
         .user_agent("GojoLauncher/0.8 (https://github.com/luisotaviofermamdes-glitch/launcher-gojo)")
         .timeout(std::time::Duration::from_secs(30))
         .build().map_err(|e| e.to_string())?;
+    let facets = format!(r#"[["project_type:mod"],["categories:{loader}"]]"#);
     let result = client.get("https://api.modrinth.com/v2/search")
-        .query(&[("query", query), ("facets", r#"[["project_type:mod"]]"#), ("limit", "20")])
+        .query(&[("query", query), ("facets", facets.as_str()), ("limit", "20")])
         .send().and_then(reqwest::blocking::Response::error_for_status)
         .map_err(|e| format!("Não consegui pesquisar no catálogo Modrinth: {e}"))?
         .json::<ModrinthSearch>()
@@ -680,7 +681,7 @@ impl eframe::App for GojoLauncher {
             });
             ui.add_space(10.0);
             ui.collapsing("Catálogo de mods — Modrinth", |ui| {
-                ui.label("Pesquisa mods no catálogo Modrinth e instala o ficheiro compatível na pasta .minecraft/mods.");
+                ui.label("Escolhe Fabric, Forge, NeoForge ou Quilt. A pesquisa filtra os mods pelo loader selecionado e a instalação confirma também a versão do Minecraft.");
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Minecraft:");
                     ui.label(&self.settings.java_version);
@@ -698,11 +699,13 @@ impl eframe::App for GojoLauncher {
                     ui.add(egui::TextEdit::singleline(&mut self.mod_query).hint_text("Pesquisar mods...").desired_width(ui.available_width() - 115.0));
                     if ui.add_enabled(!self.mod_busy && !self.mod_query.trim().is_empty(), egui::Button::new("Pesquisar")).clicked() {
                         let query = self.mod_query.trim().to_string();
+                        let loader = self.mod_loader.clone();
+                        self.mod_results.clear();
                         let (sender, receiver) = mpsc::channel();
                         self.mod_search_receiver = Some(receiver);
                         self.mod_busy = true;
                         self.status = "A pesquisar no catálogo Modrinth...".into();
-                        std::thread::spawn(move || { let _ = sender.send(search_modrinth(&query)); });
+                        std::thread::spawn(move || { let _ = sender.send(search_modrinth(&query, &loader)); });
                     }
                 });
                 if self.mod_busy { ui.label("A processar pedido..."); }
