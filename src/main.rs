@@ -368,10 +368,12 @@ struct GojoLauncher {
     mod_busy: bool,
     loader_install_receiver: Option<Receiver<Result<String, String>>>,
     loader_installing: bool,
+    active_tab: String,
+    loader_versions: Vec<String>,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, active_tab: "home".into(), loader_versions: Vec::new() } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -517,7 +519,13 @@ impl eframe::App for GojoLauncher {
         });
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-
+            ui.horizontal(|ui| {
+                if ui.selectable_label(self.active_tab == "home", "⌂ Início").clicked() { self.active_tab = "home".into(); }
+                if ui.selectable_label(self.active_tab == "mods", "▦ Mods").clicked() { self.active_tab = "mods".into(); }
+            });
+            ui.separator();
+            if self.active_tab == "home" {
+            }
             ui.add_space(10.0);
             egui::Frame::new()
                 .fill(egui::Color32::from_rgb(24, 31, 49))
@@ -732,6 +740,7 @@ impl eframe::App for GojoLauncher {
                 }
             });
             ui.add_space(10.0);
+            } else {
             ui.collapsing("Instaladores de loaders — Fabric / Forge / NeoForge / Quilt", |ui| {
                 ui.label("Instala os loaders diretamente pelo Gojo. O instalador oficial é transferido automaticamente e o Java necessário também é instalado pelo launcher.");
                 ui.label(format!("Versão selecionada: Minecraft {}", self.settings.java_version));
@@ -831,6 +840,8 @@ impl eframe::App for GojoLauncher {
                     if ui.button("Catálogo Modrinth no navegador").clicked() { self.status = match open_url("https://modrinth.com/mods") { Ok(()) => "A abrir o catálogo Modrinth.".into(), Err(e) => e }; }
                 });
             });
+            }
+            if self.active_tab == "home" {
             ui.add_space(8.0);
             let play_label = if self.launching { "A PREPARAR O MINECRAFT..." } else { "▶  JOGAR" };
             if ui.add_enabled(
