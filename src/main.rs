@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 pub mod microsoft_auth;
 pub mod version_manager;
 pub mod library_assets;
