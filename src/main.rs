@@ -259,54 +259,45 @@ impl eframe::App for GojoLauncher {
         style.visuals.selection.bg_fill = egui::Color32::from_rgb(65, 92, 170);
         ctx.set_style(style);
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.horizontal_top(|ui| {
-                egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(20, 17, 29))
-                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(54, 48, 73)))
-                    .corner_radius(egui::CornerRadius::same(18))
-                    .inner_margin(egui::Margin::same(14))
-                    .show(ui, |ui| {
-                        ui.set_min_width(158.0);
-                        ui.set_max_width(158.0);
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(8.0);
-                            ui.heading(egui::RichText::new("GOJO").size(27.0).strong().color(egui::Color32::from_rgb(169, 153, 255)));
-                            ui.label(egui::RichText::new("LAUNCHER").size(10.0).strong().color(egui::Color32::from_rgb(190, 182, 215)));
-                            ui.add_space(18.0);
-                        });
+        egui::TopBottomPanel::top("gojo_header").show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(egui::Color32::from_rgb(20, 17, 29))
+                .inner_margin(egui::Margin::symmetric(16, 10))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.heading(egui::RichText::new("GOJO").size(25.0).strong().color(egui::Color32::from_rgb(169, 153, 255)));
+                        ui.label(egui::RichText::new("LAUNCHER").size(10.0).strong().color(egui::Color32::from_rgb(190, 182, 215)));
                         ui.separator();
-                        ui.label(egui::RichText::new("EDIÇÃO").size(10.0).strong().color(egui::Color32::from_rgb(151, 143, 178)));
-                        if ui.selectable_label(self.settings.edition == Edition::Java, "☕  Java Edition").clicked() {
+                        if ui.selectable_label(self.settings.edition == Edition::Java, "☕ Java").clicked() {
                             self.settings.edition = Edition::Java;
                             self.status = "Minecraft Java selecionado.".into();
                         }
-                        if ui.selectable_label(self.settings.edition == Edition::Bedrock, "▣  Bedrock").clicked() {
+                        if ui.selectable_label(self.settings.edition == Edition::Bedrock, "▣ Bedrock").clicked() {
                             self.settings.edition = Edition::Bedrock;
                             self.status = "Minecraft Bedrock selecionado.".into();
                         }
-                        ui.add_space(14.0);
                         ui.separator();
-                        ui.label(egui::RichText::new("ATALHOS").size(10.0).strong().color(egui::Color32::from_rgb(151, 143, 178)));
-                        if ui.button("📁  Pasta .minecraft").clicked() {
+                        if ui.button("📁 .minecraft").clicked() {
                             self.status = match minecraft_dir().ok_or("APPDATA não encontrado.".to_string()).and_then(|p| open_folder(&p).map(|_| "A abrir .minecraft.".to_string())) {
                                 Ok(message) => message,
                                 Err(error) => error,
                             };
                         }
-                        if ui.button("🌐  Site oficial").clicked() {
+                        if ui.button("🌐 Site oficial").clicked() {
                             self.status = match open_official_download() {
                                 Ok(()) => "A abrir a página oficial.".into(),
                                 Err(error) => error,
                             };
                         }
-                        ui.add_space(18.0);
-                        ui.separator();
-                        ui.label(egui::RichText::new("GOJO • 0.6").size(11.0).strong().color(egui::Color32::from_rgb(169, 153, 255)));
-                        ui.label(egui::RichText::new("Modo offline").size(10.0).color(egui::Color32::from_rgb(160, 153, 180)));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new("MODO OFFLINE").size(10.0).color(egui::Color32::from_rgb(160, 153, 180)));
+                        });
                     });
-                ui.add_space(12.0);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                });
+        });
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+
             ui.add_space(10.0);
             egui::Frame::new()
                 .fill(egui::Color32::from_rgb(24, 31, 49))
@@ -544,7 +535,6 @@ impl eframe::App for GojoLauncher {
                 ui.separator();
                 ui.label("Gojo Launcher 0.6 • Instalação e diagnóstico Java");
                 ui.label("Modo offline: não requer conta Microsoft; servidores premium podem exigir autenticação.");
-            });
             });
             });
         });
