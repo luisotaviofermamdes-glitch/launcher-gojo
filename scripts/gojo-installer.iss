@@ -30,8 +30,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Criar atalho no Ambiente de Trabalho"; GroupDescription: "Atalhos:"; Flags: unchecked
 
 [Files]
-Source: "dist\Launcher-Gojo.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "..\dist\Launcher-Gojo.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [Icons]
 Name: "{group}\Gojo Launcher"; Filename: "{app}\{#AppExeName}"
