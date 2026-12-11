@@ -84,8 +84,16 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
  Ok(cmd)
 }
 pub fn launch_java(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Child,String>{
- // Garante que bibliotecas, natives e assets existem mesmo se o utilizador
- // carregar em JOGAR sem ter usado antes o botão de instalação.
+ // Instala primeiro o JSON e o client.jar se o utilizador carregar em JOGAR
+ // sem ter usado o botão de instalação completa.
+ let root=game_root()?;
+ let version_dir=root.join("versions").join(version_id);
+ let json_path=version_dir.join(format!("{version_id}.json"));
+ let jar_path=version_dir.join(format!("{version_id}.jar"));
+ if !json_path.is_file() || !jar_path.is_file() {
+  crate::version_manager::install_client_version(version_id)?;
+ }
+ // Só depois do JSON existir é que podemos resolver bibliotecas, natives e assets.
  crate::library_assets::install_libraries_and_assets(version_id)?;
  build_java_command(version_id,auth,ram_gb)?.spawn().map_err(|e|format!("Não consegui iniciar Java. Confirma o Java 21: {e}"))
 }
