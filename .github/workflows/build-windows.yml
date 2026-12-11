@@ -63,15 +63,23 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         run: |
-          $compiler = @(
-            "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe",
-            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-            "$env:ChocolateyInstall\lib\innosetup\tools\ISCC.exe"
-          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+          $programFiles = [Environment]::GetFolderPath("ProgramFiles")
+          $roots = @(
+            "$programFilesX86\Inno Setup 6",
+            "$programFiles\Inno Setup 6",
+            "$env:ProgramData\chocolatey\lib\innosetup",
+            "$env:ChocolateyInstall\lib\innosetup"
+          ) | Where-Object { $_ -and (Test-Path $_) }
+          $compiler = (Get-Command "ISCC.exe" -ErrorAction SilentlyContinue).Source
           if (-not $compiler) {
-            $compiler = (Get-ChildItem "$env:ProgramFiles(x86)" -Filter ISCC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+            foreach ($root in $roots) {
+              $found = Get-ChildItem -LiteralPath $root -Filter "ISCC.exe" -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($found) { $compiler = $found.FullName; break }
+            }
           }
-          if (-not $compiler) { throw "ISCC.exe não foi encontrado depois da instalação do Inno Setup." }
+          if (-not $compiler) { throw "ISCC.exe não foi encontrado. Pastas verificadas: $($roots -join ', ')" }
+          Write-Host "A usar o compilador Inno Setup: $compiler"
           & $compiler "scripts\gojo-installer.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
