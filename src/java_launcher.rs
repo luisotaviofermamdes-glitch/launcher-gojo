@@ -81,9 +81,7 @@ fn java_candidates() -> Vec<PathBuf> {
         if let Ok(output) = Command::new("where.exe").arg("java.exe").creation_flags(0x08000000).output() {
             for line in String::from_utf8_lossy(&output.stdout).lines() {
                 let java = PathBuf::from(line.trim());
-                if let Some(parent) = java.parent() {
-                    add(java);
-                }
+                add(java);
             }
         }
         for variable in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
