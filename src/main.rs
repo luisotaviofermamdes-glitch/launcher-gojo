@@ -229,12 +229,18 @@ fn search_modrinth(query: &str, loader: &str) -> Result<Vec<ModrinthHit>, String
 }
 
 fn install_modrinth_project(project_id: &str, game_version: &str, loader: &str) -> Result<String, String> {
+    let base_game_version = minecraft_dir()
+        .and_then(|root| fs::read_to_string(root.join("versions").join(game_version).join(format!("{game_version}.json")).ok()?)
+            .ok())
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+        .and_then(|meta| meta["inheritsFrom"].as_str().map(str::to_string))
+        .unwrap_or_else(|| game_version.to_string());
     let client = reqwest::blocking::Client::builder()
         .user_agent("GojoLauncher/0.8 (https://github.com/luisotaviofermamdes-glitch/launcher-gojo)")
         .timeout(std::time::Duration::from_secs(180))
         .build().map_err(|e| e.to_string())?;
     let versions = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"))
-        .query(&[("game_versions", format!(r#"["{game_version}"]"#)), ("loaders", format!(r#"["{loader}"]"#))])
+         .query(&[("game_versions", format!(r#"["{base_game_version}"]"#)), ("loaders", format!(r#"["{loader}"]"#))])
         .send().and_then(reqwest::blocking::Response::error_for_status)
         .map_err(|e| format!("Não encontrei uma versão compatível deste mod: {e}"))?
         .json::<Vec<ModrinthVersion>>()
