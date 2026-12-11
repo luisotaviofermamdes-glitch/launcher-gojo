@@ -176,6 +176,18 @@ fn install_java_runtime(required: u64) -> Result<PathBuf, String> {
 
 fn find_java(version_id: &str, meta: &Value) -> Result<PathBuf, String> {
     let required = java_major(version_id, meta);
+    // Primeiro verifica o runtime privado do Gojo; evita pesquisar todas as pastas do Windows.
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let runtime_dir = PathBuf::from(appdata).join("GojoLauncher").join("runtimes").join(format!("java-{required}"));
+        if let Ok(entries) = fs::read_dir(runtime_dir) {
+            for entry in entries.flatten() {
+                let java = entry.path().join("bin").join("java.exe");
+                if java.is_file() && java_version_of(&java) == Some(required) {
+                    return Ok(java);
+                }
+            }
+        }
+    }
     for candidate in java_candidates() {
         if java_version_of(&candidate) == Some(required) { return Ok(candidate); }
     }
@@ -264,7 +276,10 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
  let mut cmd=Command::new(java);
  #[cfg(target_os = "windows")]
  cmd.creation_flags(0x08000000);
- cmd.arg(format!("-Xmx{}G",ram_gb.clamp(1,8))).arg(format!("-Djava.library.path={}",natives.display()));
+ // G1GC costuma oferecer pausas mais estáveis sem consumir memória excessiva em portáteis.
+ cmd.arg(format!("-Xmx{}G",ram_gb.clamp(1,8)))
+  .args(["-XX:+UseG1GC","-XX:+ParallelRefProcEnabled","-XX:MaxGCPauseMillis=100","-XX:+DisableExplicitGC","-XX:G1ReservePercent=20"])
+  .arg(format!("-Djava.library.path={}",natives.display()));
  let jvm=arg_strings(&meta["arguments"]["jvm"]);
  for arg in jvm{cmd.arg(replace_tokens(&arg,&values));}
  cmd.arg("-cp").arg(classpath).arg(main);
