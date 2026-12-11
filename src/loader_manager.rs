@@ -116,7 +116,7 @@ pub fn install(loader: &str, minecraft_version: &str) -> Result<String, String> 
 /// Lista todas as versões do loader compatíveis com a versão-base selecionada.
 pub fn available_versions(loader: &str, minecraft_version: &str) -> Result<Vec<String>, String> {
     let http = client()?;
-    let mut versions = match loader {
+    let mut versions: Vec<String> = match loader {
         "fabric" => {
             let data: Vec<serde_json::Value> = http.get(format!("https://meta.fabricmc.net/v2/versions/loader/{minecraft_version}"))
                 .send().and_then(reqwest::blocking::Response::error_for_status)
