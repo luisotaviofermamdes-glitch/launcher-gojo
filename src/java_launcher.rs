@@ -35,7 +35,7 @@ fn arg_strings(value:&Value)->Vec<String>{
  }out
 }
 fn maven_artifact_path(coordinate:&str)->Option<PathBuf>{
- let (parts,extension)=coordinate.split_once('@').map(|(a,b)|(a,b)).unwrap_or((coordinate,"jar"));
+ let (parts,extension)=coordinate.split_once('@').unwrap_or((coordinate,"jar"));
  let fields=parts.split(':').collect::<Vec<_>>();
  if fields.len()<3||fields.len()>4||fields.iter().any(|v|v.is_empty()||v.contains('/')||v.contains('\\')){return None}
  let group=fields[0].replace('.',"/");
