@@ -62,6 +62,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut file = fs::File::create(&tmp).map_err(|e| format!("Não consegui criar ficheiro: {e}"))?;
     file.write_all(bytes).map_err(|e| format!("Falha ao gravar download: {e}"))?;
     file.sync_all().map_err(|e| format!("Falha ao finalizar ficheiro: {e}"))?;
+    if path.exists() { fs::remove_file(path).map_err(|e| format!("Não consegui substituir o ficheiro antigo: {e}"))?; }
     fs::rename(&tmp, path).map_err(|e| format!("Falha ao colocar ficheiro no destino: {e}"))
 }
 
