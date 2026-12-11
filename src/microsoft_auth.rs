@@ -83,10 +83,17 @@ struct MinecraftLogin<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     username: Option<&'a str>,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct MinecraftProfile {
     pub id: String,
     pub name: String,
+}
+
+/// Sessão válida em memória. Nunca serializar nem escrever access_token em ficheiros.
+#[derive(Debug, Clone)]
+pub struct AuthenticatedMinecraft {
+    pub profile: MinecraftProfile,
+    pub access_token: String,
 }
 #[derive(Debug, Deserialize)]
 struct MinecraftToken { access_token: String }
@@ -108,7 +115,7 @@ pub fn request_device_code() -> Result<DeviceLogin, String> {
     response.json().map_err(|e| format!("Resposta de login inválida: {e}"))
 }
 
-pub fn complete_device_login(device: &DeviceLogin) -> Result<MinecraftProfile, String> {
+pub fn complete_device_login(device: &DeviceLogin) -> Result<AuthenticatedMinecraft, String> {
     let client = Client::builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
     let id = client_id()?;
     let mut elapsed = 0u64;
@@ -164,9 +171,9 @@ pub fn complete_device_login(device: &DeviceLogin) -> Result<MinecraftProfile, S
         .send().map_err(|e| format!("Falha no login Minecraft: {e}"))?
         .error_for_status().map_err(|e| format!("Minecraft recusou o login: {e}"))?
         .json().map_err(|e| format!("Resposta Minecraft inválida: {e}"))?;
-    let profile = client.get(MC_PROFILE).bearer_auth(mc.access_token)
+    let profile = client.get(MC_PROFILE).bearer_auth(&mc.access_token)
         .send().map_err(|e| format!("Falha ao obter perfil Minecraft: {e}"))?
         .error_for_status().map_err(|e| format!("A conta não tem um perfil Java ativo ou não possui o jogo: {e}"))?
         .json().map_err(|e| format!("Perfil Minecraft inválido: {e}"))?;
-    Ok(profile)
+    Ok(AuthenticatedMinecraft { profile, access_token: mc.access_token })
 }
