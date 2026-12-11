@@ -74,7 +74,14 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
   if let Some(classifiers)=lib.pointer("/downloads/classifiers"){
    let native_key=lib.pointer("/natives/windows").and_then(Value::as_str).map(|s|s.replace("${arch}","64"));
    if let Some(key)=native_key{if let Some(n)=classifiers.get(&key){if let (Some(url),Some(rel))=(n["url"].as_str(),n["path"].as_str()){
-    let path=root.join("libraries").join(safe_rel(rel)?);download(&c,url,&path,n["sha1"].as_str())?;extract_natives(&path,&natives_dir)?;count+=1;
+    let path=root.join("libraries").join(safe_rel(rel)?);download(&c,url,&path,n["sha1"].as_str(),n["size"].as_u64())?;
+    let cache_key=n["sha1"].as_str().filter(|v|!v.is_empty()).unwrap_or(rel).replace(|c:char|!c.is_ascii_alphanumeric(),"_");
+    let marker=natives_dir.join(format!(".gojo-native-{cache_key}.ok"));
+    if !marker.is_file(){
+     extract_natives(&path,&natives_dir)?;
+     fs::write(&marker,b"ok").map_err(|e|format!("Não consegui guardar cache das natives: {e}"))?;
+    }
+    count+=1;
    }}}
   }
  }}
