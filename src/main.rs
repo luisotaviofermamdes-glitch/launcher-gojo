@@ -368,12 +368,13 @@ struct GojoLauncher {
     mod_busy: bool,
     loader_install_receiver: Option<Receiver<Result<String, String>>>,
     loader_installing: bool,
+    loader_versions: Vec<String>,
     active_tab: String,
     loader_versions: Vec<String>,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, active_tab: "home".into(), loader_versions: Vec::new() } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, loader_versions: Vec::new(), active_tab: "home".into(), loader_versions: Vec::new() } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -744,6 +745,28 @@ impl eframe::App for GojoLauncher {
             ui.collapsing("Instaladores de loaders — Fabric / Forge / NeoForge / Quilt", |ui| {
                 ui.label("Instala os loaders diretamente pelo Gojo. O instalador oficial é transferido automaticamente e o Java necessário também é instalado pelo launcher.");
                 ui.label(format!("Versão selecionada: Minecraft {}", self.settings.java_version));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("↻ Ver todas as versões dos loaders").clicked() {
+                        match crate::loader_manager::available_versions(&self.mod_loader, &self.settings.java_version) {
+                            Ok(versions) => {
+                                self.loader_versions = versions;
+                                self.status = format!("{} versões de {} encontradas para Minecraft {}.", self.loader_versions.len(), self.mod_loader, self.settings.java_version);
+                            }
+                            Err(error) => { self.loader_versions.clear(); self.status = error; }
+                        }
+                    }
+                    ui.label(format!("Loader selecionado: {}", self.mod_loader));
+                });
+                if !self.loader_versions.is_empty() {
+                    ui.label(format!("Versões disponíveis ({}):", self.loader_versions.len()));
+                    egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for version in &self.loader_versions {
+                                ui.label(egui::RichText::new(version).small().color(egui::Color32::from_rgb(194, 180, 255)));
+                            }
+                        });
+                    });
+                }
                 ui.horizontal_wrapped(|ui| {
                     for (id, label) in [("fabric", "Instalar Fabric"), ("forge", "Instalar Forge"), ("neoforge", "Instalar NeoForge"), ("quilt", "Instalar Quilt")] {
                         if ui.add_enabled(!self.loader_installing, egui::Button::new(format!("⬇ {label}"))).clicked() {
