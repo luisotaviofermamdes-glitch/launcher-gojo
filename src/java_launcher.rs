@@ -255,8 +255,8 @@ pub fn launch_java(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Child,St
 
 /// Instala uma versão principal do Java no diretório privado do Gojo.
 pub fn install_java_major(major: u64) -> Result<PathBuf, String> {
-    if !(8..=26).contains(&major) {
-        return Err("Escolhe uma versão Java entre 8 e 26.".into());
+    if !(8..=27).contains(&major) {
+        return Err("Escolhe uma versão Java entre 8 e 27.".into());
     }
     install_java_runtime(major)
 }
