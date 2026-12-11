@@ -1,6 +1,6 @@
 //! Montagem e execução dos argumentos JVM a partir do version.json oficial, incluindo modo offline.
 use serde_json::Value;
-use std::{fs,path::PathBuf,process::{Child,Command,Stdio}};
+use std::{fs,path::{Path,PathBuf},process::{Child,Command,Stdio}};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -29,12 +29,87 @@ fn arg_strings(value:&Value)->Vec<String>{
 fn replace_tokens(s:&str, values:&[(&str,String)])->String{
  let mut out=s.to_string();for (key,value) in values{out=out.replace(key,value);}out
 }
+fn java_major(version_id: &str, meta: &Value) -> u64 {
+    if let Some(major) = meta.pointer("/javaVersion/majorVersion").and_then(Value::as_u64) {
+        return major;
+    }
+    if version_id.starts_with("1.17") { 16 }
+    else if version_id.starts_with("1.18") || version_id.starts_with("1.19") || version_id.starts_with("1.20") || version_id.starts_with("1.21") { 17 }
+    else { 8 }
+}
+
+fn java_version_of(path: &Path) -> Option<u64> {
+    let output = Command::new(path).arg("-version").output().ok()?;
+    let text = format!("{}{}", String::from_utf8_lossy(&output.stderr), String::from_utf8_lossy(&output.stdout));
+    let quoted = text.split('"').nth(1)?;
+    let first = quoted.split('.').next()?;
+    if first == "1" {
+        quoted.split('.').nth(1)?.parse().ok()
+    } else {
+        first.parse().ok()
+    }
+}
+
+fn java_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    let mut add = |path: PathBuf| {
+        if path.is_file() && !candidates.contains(&path) { candidates.push(path); }
+    };
+    if let Some(home) = std::env::var_os("JAVA_HOME") {
+        let bin = PathBuf::from(home).join("bin");
+        add(bin.join("javaw.exe"));
+        add(bin.join("java.exe"));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(output) = Command::new("where.exe").arg("java.exe").creation_flags(0x08000000).output() {
+            for line in String::from_utf8_lossy(&output.stdout).lines() {
+                let java = PathBuf::from(line.trim());
+                if let Some(parent) = java.parent() {
+                    add(parent.join("javaw.exe"));
+                    add(java);
+                }
+            }
+        }
+        for variable in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+            if let Some(base) = std::env::var_os(variable) {
+                for folder in ["Eclipse Adoptium", "Java", "Programs/Eclipse Adoptium"] {
+                    let root = PathBuf::from(&base).join(folder);
+                    if let Ok(entries) = fs::read_dir(root) {
+                        for entry in entries.flatten() {
+                            let bin = entry.path().join("bin");
+                            add(bin.join("javaw.exe"));
+                            add(bin.join("java.exe"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Some(path) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&path) { add(dir.join("java")); }
+        }
+    }
+    candidates
+}
+
+fn find_java(version_id: &str, meta: &Value) -> Result<PathBuf, String> {
+    let required = java_major(version_id, meta);
+    for candidate in java_candidates() {
+        if java_version_of(&candidate) == Some(required) { return Ok(candidate); }
+    }
+    Err(format!("Esta versão do Minecraft precisa do Java {required}. Instala essa versão do Java e reinicia o Gojo."))
+}
+
 /// Constrói o processo Java para um perfil local/offline.
 pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Command,String>{
  if !safe(version_id)||!safe(&auth.username)||!safe(&auth.uuid){return Err("Versão ou perfil contém caracteres inválidos.".into())}
  let root=game_root()?;let version_dir=root.join("versions").join(version_id);
  let meta:Value=serde_json::from_slice(&fs::read(version_dir.join(format!("{version_id}.json"))).map_err(|_|"Versão ainda não instalada.")?).map_err(|e|e.to_string())?;
  let main=meta["mainClass"].as_str().ok_or("Manifesto sem mainClass.")?;
+ let java=find_java(version_id,&meta)?;
  let natives=version_dir.join("natives");
  if !natives.exists(){return Err("Natives não instaladas; instala bibliotecas/assets primeiro.".into())}
  let mut classpath=Vec::new();
@@ -68,7 +143,7 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
   ("${launcher_name}","GojoLauncher".into()),("${launcher_version}","0.8".into()),
   ("${resolution_width}","854".into()),("${resolution_height}","480".into()),
  ];
- let mut cmd=Command::new("java");
+ let mut cmd=Command::new(java);
  #[cfg(target_os = "windows")]
  cmd.creation_flags(0x08000000);
  cmd.arg(format!("-Xmx{}G",ram_gb.clamp(1,8))).arg(format!("-Djava.library.path={}",natives.display()));
@@ -83,8 +158,14 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
    .arg(&root).args(["--assetsDir"]).arg(root.join("assets"))
    .args(["--assetIndex",assets_id,"--uuid",&auth.uuid,"--accessToken",&auth.access_token,"--userType","legacy","--versionType","release"]);
  }
- // Não deixar pipes sem consumidor: a JVM pode bloquear quando o buffer encher.
- cmd.current_dir(&root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+ // Guardar o erro do jogo num ficheiro, sem abrir uma janela de terminal.
+ let log_dir = std::env::var_os("APPDATA").map(PathBuf::from)
+     .ok_or("APPDATA não encontrado.")?.join("GojoLauncher").join("logs");
+ fs::create_dir_all(&log_dir).map_err(|e| format!("Não consegui criar a pasta de logs: {e}"))?;
+ let log_path = log_dir.join("latest.log");
+ let log = fs::File::create(&log_path).map_err(|e| format!("Não consegui criar o log: {e}"))?;
+ let error_log = log.try_clone().map_err(|e| e.to_string())?;
+ cmd.current_dir(&root).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(error_log));
  Ok(cmd)
 }
 pub fn launch_java(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Child,String>{
@@ -99,5 +180,5 @@ pub fn launch_java(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Child,St
  }
  // Só depois do JSON existir é que podemos resolver bibliotecas, natives e assets.
  crate::library_assets::install_libraries_and_assets(version_id)?;
- build_java_command(version_id,auth,ram_gb)?.spawn().map_err(|e|format!("Não consegui iniciar Java. Confirma o Java 21: {e}"))
+ build_java_command(version_id,auth,ram_gb)?.spawn().map_err(|e|format!("Não consegui iniciar o Minecraft: {e}. O registo fica em %APPDATA%\\GojoLauncher\\logs\\latest.log"))
 }
