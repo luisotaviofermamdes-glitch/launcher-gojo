@@ -1,4 +1,4 @@
-//! Montagem e execução dos argumentos JVM a partir do version.json oficial.
+//! Montagem e execução dos argumentos JVM a partir do version.json oficial, incluindo modo offline.
 use serde_json::Value;
 use std::{fs,path::PathBuf,process::{Child,Command,Stdio}};
 
@@ -27,10 +27,9 @@ fn arg_strings(value:&Value)->Vec<String>{
 fn replace_tokens(s:&str, values:&[(&str,String)])->String{
  let mut out=s.to_string();for (key,value) in values{out=out.replace(key,value);}out
 }
-/// Constrói o processo Java; requer versão, bibliotecas/assets instalados e token Microsoft válido.
+/// Constrói o processo Java para um perfil local/offline.
 pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Command,String>{
  if !safe(version_id)||!safe(&auth.username)||!safe(&auth.uuid){return Err("Versão ou perfil contém caracteres inválidos.".into())}
- if auth.access_token.trim().is_empty(){return Err("Token Microsoft/Minecraft ausente; inicia sessão primeiro.".into())}
  let root=game_root()?;let version_dir=root.join("versions").join(version_id);
  let meta:Value=serde_json::from_slice(&fs::read(version_dir.join(format!("{version_id}.json"))).map_err(|_|"Versão ainda não instalada.")?).map_err(|e|e.to_string())?;
  let main=meta["mainClass"].as_str().ok_or("Manifesto sem mainClass.")?;
@@ -73,7 +72,7 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
  if meta["arguments"]["game"].is_null(){
   cmd.args(["--username",&auth.username,"--version",version_id,"--gameDir"])
    .arg(&root).args(["--assetsDir"]).arg(root.join("assets"))
-   .args(["--assetIndex",assets_id,"--uuid",&auth.uuid,"--accessToken",&auth.access_token,"--userType","msa","--versionType","release"]);
+   .args(["--assetIndex",assets_id,"--uuid",&auth.uuid,"--accessToken",&auth.access_token,"--userType","legacy","--versionType","release"]);
  }
  // Não deixar pipes sem consumidor: a JVM pode bloquear quando o buffer encher.
  cmd.current_dir(&root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
