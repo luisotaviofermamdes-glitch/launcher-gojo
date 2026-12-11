@@ -660,7 +660,8 @@ impl eframe::App for GojoLauncher {
                 match self.settings.edition {
                     Edition::Bedrock => {
                         self.status = match launch_edition(Edition::Bedrock) { Ok(m) => m, Err(e) => e };
-                            Edition::Java => {
+                    }
+                    Edition::Java => {
                         let username = self.settings.nickname.trim().to_string();
                         if username.len() < 3 || username.len() > 16
                             || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -697,7 +698,6 @@ impl eframe::App for GojoLauncher {
                         }
                     }
                 }
-            }
             ui.add_space(12.0);
             if self.settings.edition == Edition::Java
                 && ui.button("⬇  INSTALAR VERSÃO JAVA COMPLETA").clicked()
