@@ -33,9 +33,15 @@ fn java_major(version_id: &str, meta: &Value) -> u64 {
     if let Some(major) = meta.pointer("/javaVersion/majorVersion").and_then(Value::as_u64) {
         return major;
     }
-    if version_id.starts_with("1.17") { 16 }
-    else if version_id.starts_with("1.18") || version_id.starts_with("1.19") || version_id.starts_with("1.20") || version_id.starts_with("1.21") { 17 }
-    else { 8 }
+    if version_id.starts_with("1.17") {
+        16
+    } else if version_id.starts_with("1.20.5") || version_id.starts_with("1.21") || version_id.starts_with("1.22") {
+        21
+    } else if version_id.starts_with("1.18") || version_id.starts_with("1.19") || version_id.starts_with("1.20") {
+        17
+    } else {
+        8
+    }
 }
 
 fn java_version_of(path: &Path) -> Option<u64> {
