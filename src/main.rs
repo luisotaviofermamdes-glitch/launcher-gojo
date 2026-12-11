@@ -176,15 +176,80 @@ if ($a) { exit 0 } else { exit 1 }
 
 
 
-fn fetch_release_versions() -> Result<Vec<String>, String> {
+fn fetch_versions(kind: &str) -> Result<Vec<String>, String> {
     let response = reqwest::blocking::get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
         .map_err(|e| format!("Falha ao consultar os servidores oficiais: {e}"))?;
     if !response.status().is_success() {
         return Err(format!("O servidor de versões respondeu: {}", response.status()));
     }
     let manifest: VersionManifest = response.json().map_err(|e| format!("Manifesto inválido: {e}"))?;
-    // O manifesto v2 inclui releases, snapshots, betas e alphas históricas.
-    Ok(manifest.versions.into_iter().map(|v| v.id).collect())
+    Ok(manifest.versions.into_iter()
+        .filter(|v| v.kind == kind)
+        .map(|v| v.id)
+        .collect())
+}
+
+#[derive(Deserialize)]
+struct ModrinthSearch {
+    hits: Vec<ModrinthHit>,
+}
+#[derive(Clone, Deserialize)]
+struct ModrinthHit {
+    project_id: String,
+    title: String,
+    description: String,
+    slug: String,
+    downloads: u64,
+}
+#[derive(Deserialize)]
+struct ModrinthFile {
+    url: String,
+    filename: String,
+    primary: bool,
+}
+#[derive(Deserialize)]
+struct ModrinthVersion {
+    files: Vec<ModrinthFile>,
+}
+
+fn search_modrinth(query: &str) -> Result<Vec<ModrinthHit>, String> {
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("GojoLauncher/0.8 (https://github.com/luisotaviofermamdes-glitch/launcher-gojo)")
+        .timeout(std::time::Duration::from_secs(30))
+        .build().map_err(|e| e.to_string())?;
+    let result = client.get("https://api.modrinth.com/v2/search")
+        .query(&[("query", query), ("facets", r#"[["project_type:mod"]]"#), ("limit", "20")])
+        .send().and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|e| format!("Não consegui pesquisar no catálogo Modrinth: {e}"))?
+        .json::<ModrinthSearch>()
+        .map_err(|e| format!("Resposta inválida do catálogo: {e}"))?;
+    Ok(result.hits)
+}
+
+fn install_modrinth_project(project_id: &str, game_version: &str, loader: &str) -> Result<String, String> {
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("GojoLauncher/0.8 (https://github.com/luisotaviofermamdes-glitch/launcher-gojo)")
+        .timeout(std::time::Duration::from_secs(180))
+        .build().map_err(|e| e.to_string())?;
+    let versions = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"))
+        .query(&[("game_versions", format!(r#"["{game_version}"]"#)), ("loaders", format!(r#"["{loader}"]"#))])
+        .send().and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|e| format!("Não encontrei uma versão compatível deste mod: {e}"))?
+        .json::<Vec<ModrinthVersion>>()
+        .map_err(|e| format!("Resposta de versões inválida: {e}"))?;
+    let version = versions.first().ok_or("Este mod não tem ficheiro para a versão do Minecraft e loader selecionados.")?;
+    let file = version.files.iter().find(|f| f.primary).or_else(|| version.files.first())
+        .ok_or("O mod não disponibilizou um ficheiro para download.")?;
+    let root = minecraft_dir().ok_or("APPDATA não encontrado.")?;
+    let mods = root.join("mods");
+    fs::create_dir_all(&mods).map_err(|e| format!("Não consegui criar a pasta mods: {e}"))?;
+    let destination = mods.join(&file.filename);
+    let mut response = client.get(&file.url).send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|e| format!("Falha ao transferir o mod: {e}"))?;
+    let mut output = fs::File::create(&destination).map_err(|e| e.to_string())?;
+    std::io::copy(&mut response, &mut output).map_err(|e| format!("Download incompleto: {e}"))?;
+    Ok(format!("Mod instalado: {}. Reinicia o Minecraft para o carregar.", file.filename))
 }
 
 fn open_url(url: &str) -> Result<(), String> {
@@ -208,10 +273,10 @@ fn open_official_download() -> Result<(), String> {
 }
 
 
-#[derive(Deserialize)]
+##[derive(Deserialize)]
 struct VersionManifest { versions: Vec<VersionEntry> }
 #[derive(Deserialize)]
-struct VersionEntry { id: String }
+struct VersionEntry { id: String, #[serde(rename = "type")] kind: String }
 
 struct GojoLauncher {
     settings: Settings,
@@ -222,10 +287,17 @@ struct GojoLauncher {
     selected_java_major: u64,
     java_install_receiver: Option<Receiver<Result<String, String>>>,
     java_installing: bool,
+    version_filter: String,
+    mod_query: String,
+    mod_loader: String,
+    mod_results: Vec<ModrinthHit>,
+    mod_search_receiver: Option<Receiver<Result<Vec<ModrinthHit>, String>>>,
+    mod_install_receiver: Option<Receiver<Result<String, String>>>,
+    mod_busy: bool,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -241,6 +313,37 @@ impl eframe::App for GojoLauncher {
                 self.status = "A instalação do Java terminou inesperadamente.".into();
                 self.java_installing = false;
                 self.java_install_receiver = None;
+            }
+            Some(Err(mpsc::TryRecvError::Empty)) | None => {}
+        }
+        let mod_search_result = self.mod_search_receiver.as_ref().map(|receiver| receiver.try_recv());
+        match mod_search_result {
+            Some(Ok(result)) => {
+                match result {
+                    Ok(hits) => { self.mod_results = hits; self.status = format!("Catálogo carregado: {} mods encontrados.", self.mod_results.len()); }
+                    Err(error) => self.status = error,
+                }
+                self.mod_search_receiver = None;
+                self.mod_busy = false;
+            }
+            Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                self.status = "A pesquisa de mods terminou inesperadamente.".into();
+                self.mod_search_receiver = None;
+                self.mod_busy = false;
+            }
+            Some(Err(mpsc::TryRecvError::Empty)) | None => {}
+        }
+        let mod_install_result = self.mod_install_receiver.as_ref().map(|receiver| receiver.try_recv());
+        match mod_install_result {
+            Some(Ok(result)) => {
+                self.status = result.unwrap_or_else(|error| format!("Erro ao instalar mod: {error}"));
+                self.mod_install_receiver = None;
+                self.mod_busy = false;
+            }
+            Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                self.status = "A instalação do mod terminou inesperadamente.".into();
+                self.mod_install_receiver = None;
+                self.mod_busy = false;
             }
             Some(Err(mpsc::TryRecvError::Empty)) | None => {}
         }
@@ -391,10 +494,24 @@ impl eframe::App for GojoLauncher {
                     ui.separator();
                     ui.label("Modo offline: não precisas de iniciar sessão com Microsoft.");
                     ui.separator();
-                    ui.label("Versão do Minecraft (releases, snapshots e versões históricas)");
-                    if ui.button("Carregar todas as versões oficiais").clicked() {
-                        match fetch_release_versions() {
-                            Ok(versions) => { self.available_versions = versions; self.status = "Lista oficial de versões atualizada.".into(); }
+                    ui.label("Tipo de versão do Minecraft");
+                    egui::ComboBox::from_id_salt("version_filter")
+                        .selected_text(match self.version_filter.as_str() { "snapshot" => "Apenas Snapshot", "old_beta" => "Apenas Beta", "old_alpha" => "Apenas Alpha", _ => "Apenas Release" })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.version_filter, "release".into(), "Release (estáveis)");
+                            ui.selectable_value(&mut self.version_filter, "snapshot".into(), "Snapshot");
+                            ui.selectable_value(&mut self.version_filter, "old_beta".into(), "Beta");
+                            ui.selectable_value(&mut self.version_filter, "old_alpha".into(), "Alpha");
+                        });
+                    if ui.button("↻ Carregar versões deste tipo").clicked() {
+                        match fetch_versions(&self.version_filter) {
+                            Ok(versions) => {
+                                self.available_versions = versions;
+                                if !self.available_versions.contains(&self.settings.java_version) {
+                                    if let Some(first) = self.available_versions.first() { self.settings.java_version = first.clone(); }
+                                }
+                                self.status = format!("{} versões carregadas.", self.available_versions.len());
+                            }
                             Err(e) => self.status = e,
                         }
                     }
@@ -510,24 +627,62 @@ impl eframe::App for GojoLauncher {
                 }
             });
             ui.add_space(10.0);
-            ui.collapsing("Instaladores oficiais e mods", |ui| {
-                ui.label("Estes botões abrem os sites oficiais; o Gojo ainda não instala loaders ou mods sozinho.");
+            ui.collapsing("Catálogo de mods — Modrinth", |ui| {
+                ui.label("Pesquisa mods no catálogo Modrinth e instala o ficheiro compatível na pasta .minecraft/mods.");
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Fabric Installer").clicked() {
-                        self.status = match open_url("https://fabricmc.net/use/installer/") { Ok(()) => "A abrir o instalador oficial do Fabric.".into(), Err(e) => e };
+                    ui.label("Minecraft:");
+                    ui.label(&self.settings.java_version);
+                    ui.label("Loader:");
+                    egui::ComboBox::from_id_salt("mod_loader")
+                        .selected_text(&self.mod_loader)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.mod_loader, "fabric".into(), "Fabric");
+                            ui.selectable_value(&mut self.mod_loader, "forge".into(), "Forge");
+                            ui.selectable_value(&mut self.mod_loader, "neoforge".into(), "NeoForge");
+                            ui.selectable_value(&mut self.mod_loader, "quilt".into(), "Quilt");
+                        });
+                });
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.mod_query).hint_text("Pesquisar mods...").desired_width(ui.available_width() - 115.0));
+                    if ui.add_enabled(!self.mod_busy && !self.mod_query.trim().is_empty(), egui::Button::new("Pesquisar")).clicked() {
+                        let query = self.mod_query.trim().to_string();
+                        let (sender, receiver) = mpsc::channel();
+                        self.mod_search_receiver = Some(receiver);
+                        self.mod_busy = true;
+                        self.status = "A pesquisar no catálogo Modrinth...".into();
+                        std::thread::spawn(move || { let _ = sender.send(search_modrinth(&query)); });
                     }
-                    if ui.button("Forge Installer").clicked() {
-                        self.status = match open_url("https://files.minecraftforge.net/") { Ok(()) => "A abrir o site oficial do Forge.".into(), Err(e) => e };
-                    }
-                    if ui.button("Modrinth").clicked() {
-                        self.status = match open_url("https://modrinth.com/app") { Ok(()) => "A abrir o Modrinth.".into(), Err(e) => e };
-                    }
-                    if ui.button("CurseForge").clicked() {
-                        self.status = match open_url("https://www.curseforge.com/download/app") { Ok(()) => "A abrir o CurseForge.".into(), Err(e) => e };
-                    }
-                    if ui.button("Minecraft Bedrock").clicked() {
-                        self.status = match open_url("https://www.minecraft.net/download") { Ok(()) => "A abrir a página oficial do Minecraft para obter o Bedrock.".into(), Err(e) => e };
-                    }
+                });
+                if self.mod_busy { ui.label("A processar pedido..."); }
+                for hit in self.mod_results.iter().take(20) {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.strong(&hit.title);
+                            ui.label(egui::RichText::new(&hit.description).small().color(egui::Color32::LIGHT_GRAY));
+                            ui.label(format!("{} downloads", hit.downloads));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.add_enabled(!self.mod_busy, egui::Button::new("⬇ Instalar")).clicked() {
+                                let project = hit.project_id.clone();
+                                let version = self.settings.java_version.clone();
+                                let loader = self.mod_loader.clone();
+                                let (sender, receiver) = mpsc::channel();
+                                self.mod_install_receiver = Some(receiver);
+                                self.mod_busy = true;
+                                self.status = format!("A instalar {}...", hit.title);
+                                std::thread::spawn(move || { let _ = sender.send(install_modrinth_project(&project, &version, &loader)); });
+                            }
+                            if ui.small_button("Página").clicked() {
+                                self.status = match open_url(&format!("https://modrinth.com/mod/{}", hit.slug)) { Ok(()) => format!("A abrir {} no Modrinth.", hit.title), Err(e) => e };
+                            }
+                        });
+                    });
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Fabric Installer").clicked() { self.status = match open_url("https://fabricmc.net/use/installer/") { Ok(()) => "A abrir o instalador oficial do Fabric.".into(), Err(e) => e }; }
+                    if ui.button("Forge Installer").clicked() { self.status = match open_url("https://files.minecraftforge.net/") { Ok(()) => "A abrir o instalador oficial do Forge.".into(), Err(e) => e }; }
+                    if ui.button("Catálogo Modrinth no navegador").clicked() { self.status = match open_url("https://modrinth.com/mods") { Ok(()) => "A abrir o catálogo Modrinth.".into(), Err(e) => e }; }
                 });
             });
             ui.add_space(8.0);
