@@ -244,15 +244,15 @@ impl eframe::App for GojoLauncher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let mut style = (*ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
-        style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(65, 92, 170);
-        style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(48, 62, 100);
-        style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(35, 42, 59);
-        style.visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(25, 30, 43);
+        style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(107, 75, 255);
+        style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(70, 56, 112);
+        style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(38, 32, 55);
+        style.visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(16, 13, 27);
         style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(9);
         style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(9);
         style.visuals.widgets.active.corner_radius = egui::CornerRadius::same(9);
-        style.visuals.panel_fill = egui::Color32::from_rgb(12, 15, 24);
-        style.visuals.window_fill = egui::Color32::from_rgb(18, 23, 35);
+        style.visuals.panel_fill = egui::Color32::from_rgb(10, 9, 25);
+        style.visuals.window_fill = egui::Color32::from_rgb(20, 17, 29);
         style.spacing.item_spacing = egui::vec2(12.0, 11.0);
         style.spacing.button_padding = egui::vec2(15.0, 11.0);
         style.spacing.interact_size.y = 38.0;
@@ -260,7 +260,53 @@ impl eframe::App for GojoLauncher {
         ctx.set_style(style);
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                egui::Frame::new()
+                    .fill(egui::Color32::from_rgb(20, 17, 29))
+                    .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(54, 48, 73)))
+                    .corner_radius(egui::CornerRadius::same(18))
+                    .inner_margin(egui::Margin::same(14))
+                    .show(ui, |ui| {
+                        ui.set_min_width(158.0);
+                        ui.set_max_width(158.0);
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(8.0);
+                            ui.heading(egui::RichText::new("GOJO").size(27.0).strong().color(egui::Color32::from_rgb(169, 153, 255)));
+                            ui.label(egui::RichText::new("LAUNCHER").size(10.0).strong().color(egui::Color32::from_rgb(190, 182, 215)));
+                            ui.add_space(18.0);
+                        });
+                        ui.separator();
+                        ui.label(egui::RichText::new("EDIÇÃO").size(10.0).strong().color(egui::Color32::from_rgb(151, 143, 178)));
+                        if ui.selectable_label(self.settings.edition == Edition::Java, "☕  Java Edition").clicked() {
+                            self.settings.edition = Edition::Java;
+                            self.status = "Minecraft Java selecionado.".into();
+                        }
+                        if ui.selectable_label(self.settings.edition == Edition::Bedrock, "▣  Bedrock").clicked() {
+                            self.settings.edition = Edition::Bedrock;
+                            self.status = "Minecraft Bedrock selecionado.".into();
+                        }
+                        ui.add_space(14.0);
+                        ui.separator();
+                        ui.label(egui::RichText::new("ATALHOS").size(10.0).strong().color(egui::Color32::from_rgb(151, 143, 178)));
+                        if ui.button("📁  Pasta .minecraft").clicked() {
+                            self.status = match minecraft_dir().ok_or("APPDATA não encontrado.".to_string()).and_then(|p| open_folder(&p).map(|_| "A abrir .minecraft.".to_string())) {
+                                Ok(message) => message,
+                                Err(error) => error,
+                            };
+                        }
+                        if ui.button("🌐  Site oficial").clicked() {
+                            self.status = match open_official_download() {
+                                Ok(()) => "A abrir a página oficial.".into(),
+                                Err(error) => error,
+                            };
+                        }
+                        ui.add_space(18.0);
+                        ui.separator();
+                        ui.label(egui::RichText::new("GOJO • 0.6").size(11.0).strong().color(egui::Color32::from_rgb(169, 153, 255)));
+                        ui.label(egui::RichText::new("Modo offline").size(10.0).color(egui::Color32::from_rgb(160, 153, 180)));
+                    });
+                ui.add_space(12.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(10.0);
             egui::Frame::new()
                 .fill(egui::Color32::from_rgb(24, 31, 49))
@@ -269,7 +315,7 @@ impl eframe::App for GojoLauncher {
                 .inner_margin(egui::Margin::same(20))
                 .show(ui, |ui| {
                     ui.vertical_centered(|ui| {
-                        ui.heading(egui::RichText::new("GOJO").size(38.0).strong().color(egui::Color32::from_rgb(153, 177, 255)));
+                        ui.heading(egui::RichText::new("GOJO").size(38.0).strong().color(egui::Color32::from_rgb(169, 153, 255)));
                         ui.label(egui::RichText::new("MINECRAFT LAUNCHER").size(13.0).strong().color(egui::Color32::from_rgb(180, 192, 220)));
                         ui.label(egui::RichText::new("O teu jogo. As tuas versões. O teu perfil.").color(egui::Color32::LIGHT_GRAY));
                     });
@@ -280,7 +326,7 @@ impl eframe::App for GojoLauncher {
                 if columns[0].add_sized(
                     [columns[0].available_width(), 44.0],
                     egui::Button::new(egui::RichText::new("☕  JAVA EDITION").strong())
-                        .fill(if java_selected { egui::Color32::from_rgb(63, 88, 153) } else { egui::Color32::from_rgb(30, 36, 51) })
+                        .fill(if java_selected { egui::Color32::from_rgb(107, 75, 255) } else { egui::Color32::from_rgb(30, 36, 51) })
                 ).clicked() {
                     self.settings.edition = Edition::Java;
                     self.status.clear();
@@ -288,7 +334,7 @@ impl eframe::App for GojoLauncher {
                 if columns[1].add_sized(
                     [columns[1].available_width(), 44.0],
                     egui::Button::new(egui::RichText::new("🟩  BEDROCK EDITION").strong())
-                        .fill(if !java_selected { egui::Color32::from_rgb(63, 125, 91) } else { egui::Color32::from_rgb(30, 36, 51) })
+                        .fill(if !java_selected { egui::Color32::from_rgb(55, 132, 95) } else { egui::Color32::from_rgb(30, 36, 51) })
                 ).clicked() {
                     self.settings.edition = Edition::Bedrock;
                     self.status.clear();
@@ -491,13 +537,14 @@ impl eframe::App for GojoLauncher {
                 .corner_radius(egui::CornerRadius::same(12))
                 .inner_margin(egui::Margin::same(14))
                 .show(ui, |ui| {
-                    ui.label(egui::RichText::new("ESTADO").strong().color(egui::Color32::from_rgb(145, 170, 255)));
+                    ui.label(egui::RichText::new("ESTADO").strong().color(egui::Color32::from_rgb(169, 153, 255)));
                     ui.label(egui::RichText::new(&self.status).color(egui::Color32::from_rgb(210, 218, 235)));
                 });
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
                 ui.label("Gojo Launcher 0.6 • Instalação e diagnóstico Java");
                 ui.label("Modo offline: não requer conta Microsoft; servidores premium podem exigir autenticação.");
+            });
             });
             });
         });
