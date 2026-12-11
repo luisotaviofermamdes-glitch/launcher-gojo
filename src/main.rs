@@ -244,8 +244,6 @@ struct ModrinthVersion {
     #[serde(default)]
     version_number: String,
     #[serde(default)]
-    id: String,
-    #[serde(default)]
     dependencies: Vec<ModrinthDependency>,
     files: Vec<ModrinthFile>,
 }
@@ -294,6 +292,7 @@ fn install_modrinth_project(project_id: &str, game_version: &str, loader: &str) 
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn install_modrinth_project_tree(
     client: &reqwest::blocking::Client,
     project_id: &str,
