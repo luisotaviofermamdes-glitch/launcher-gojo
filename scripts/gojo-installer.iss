@@ -21,6 +21,7 @@ ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#AppExeName}
 SetupLogging=yes
+SetupIconFile=..\\dist\\gojo.ico
 
 [Languages]
 Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"
