@@ -37,7 +37,7 @@ fn extract_natives(jar:&Path,dest:&Path)->Result<(),String>{
 fn maven_artifact_path(coordinate:&str)->Option<PathBuf>{
  let (parts,extension)=coordinate.split_once('@').unwrap_or((coordinate,"jar"));
  let fields=parts.split(':').collect::<Vec<_>>();
- if fields.len()<3||fields.len()>4||fields.iter().any(|v|v.is_empty()||v.contains('/')||v.contains('\\\\')){return None}
+ if fields.len()<3||fields.len()>4||fields.iter().any(|v|v.is_empty()||v.contains('/')||v.contains('\\')){return None}
  let group=fields[0].replace('.',"/");let artifact=fields[1];let version=fields[2];
  let classifier=fields.get(3).map(|v|format!("-{v}")).unwrap_or_default();
  Some(PathBuf::from(format!("{group}/{artifact}/{version}/{artifact}-{version}{classifier}.{extension}")))
