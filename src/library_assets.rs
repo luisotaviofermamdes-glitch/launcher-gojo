@@ -12,7 +12,7 @@ fn download(c:&Client,url:&str,path:&Path,expected:Option<&str>)->Result<(),Stri
  let bytes=c.get(url).send().map_err(|e|format!("Download falhou: {e}"))?.error_for_status().map_err(|e|e.to_string())?.bytes().map_err(|e|e.to_string())?;
  if let Some(hash)=expected{if !format!("{:x}",Sha1::digest(&bytes)).eq_ignore_ascii_case(hash){return Err(format!("Hash SHA-1 inválido para {}",path.display()))}}
  let parent=path.parent().ok_or("Destino inválido.")?;fs::create_dir_all(parent).map_err(|e|e.to_string())?;
- let tmp=path.with_extension("gojo-tmp");let mut f=fs::File::create(&tmp).map_err(|e|e.to_string())?;f.write_all(&bytes).map_err(|e|e.to_string())?;f.sync_all().map_err(|e|e.to_string())?;fs::rename(tmp,path).map_err(|e|e.to_string())
+ let tmp=path.with_extension("gojo-tmp");let mut f=fs::File::create(&tmp).map_err(|e|e.to_string())?;f.write_all(&bytes).map_err(|e|e.to_string())?;f.sync_all().map_err(|e|e.to_string())?;if path.exists(){fs::remove_file(path).map_err(|e|format!("Não consegui substituir ficheiro antigo: {e}"))?;}fs::rename(tmp,path).map_err(|e|e.to_string())
 }
 fn safe_rel(s:&str)->Result<PathBuf,String>{let p=Path::new(s);if p.components().any(|c|!matches!(c,Component::Normal(_))){return Err("Caminho inseguro no manifesto.".into())}Ok(p.to_path_buf())}
 fn allowed(rule:&Value)->bool{
