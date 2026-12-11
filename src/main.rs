@@ -1,4 +1,5 @@
 pub mod microsoft_auth;
+pub mod version_manager;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, process::Command};
