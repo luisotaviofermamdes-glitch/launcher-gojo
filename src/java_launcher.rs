@@ -79,5 +79,8 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
  Ok(cmd)
 }
 pub fn launch_java(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Child,String>{
+ // Garante que bibliotecas, natives e assets existem mesmo se o utilizador
+ // carregar em JOGAR sem ter usado antes o botão de instalação.
+ crate::library_assets::install_libraries_and_assets(version_id)?;
  build_java_command(version_id,auth,ram_gb)?.spawn().map_err(|e|format!("Não consegui iniciar Java. Confirma o Java 21: {e}"))
 }
