@@ -58,9 +58,9 @@ fn launch_edition(edition: Edition) -> Result<String, String> {
         let script = match edition {
             Edition::Java => r#"
 $paths = @(
-  "$env:ProgramFiles(x86)\\Minecraft Launcher\\MinecraftLauncher.exe",
-  "$env:ProgramFiles\\Minecraft Launcher\\MinecraftLauncher.exe",
-  "$env:LOCALAPPDATA\\Programs\\Minecraft Launcher\\MinecraftLauncher.exe"
+  "$env:ProgramFiles(x86)\Minecraft Launcher\MinecraftLauncher.exe",
+  "$env:ProgramFiles\Minecraft Launcher\MinecraftLauncher.exe",
+  "$env:LOCALAPPDATA\Programs\Minecraft Launcher\MinecraftLauncher.exe"
 )
 foreach ($p in $paths) {
   if (Test-Path $p) { Start-Process -FilePath $p; exit 0 }
@@ -70,7 +70,7 @@ $a = Get-StartApps | Where-Object {
   $_.AppID -match 'MinecraftLauncher|4297127D64EC6'
 } | Select-Object -First 1
 if ($a -and $a.AppID) {
-  Start-Process ("shell:AppsFolder\\" + $a.AppID)
+  Start-Process ("shell:AppsFolder\" + $a.AppID)
   exit 0
 }
 exit 2
@@ -81,7 +81,7 @@ $a = Get-StartApps | Where-Object {
   $_.AppID -match 'Minecraft'
 } | Select-Object -First 1
 if ($a -and $a.AppID) {
-  Start-Process ("shell:AppsFolder\\" + $a.AppID)
+  Start-Process ("shell:AppsFolder\" + $a.AppID)
   exit 0
 }
 exit 2
@@ -119,9 +119,9 @@ fn check_java_launcher() -> bool {
     {
         let script = r#"
 $paths = @(
-  "$env:ProgramFiles(x86)\\Minecraft Launcher\\MinecraftLauncher.exe",
-  "$env:ProgramFiles\\Minecraft Launcher\\MinecraftLauncher.exe",
-  "$env:LOCALAPPDATA\\Programs\\Minecraft Launcher\\MinecraftLauncher.exe"
+  "$env:ProgramFiles(x86)\Minecraft Launcher\MinecraftLauncher.exe",
+  "$env:ProgramFiles\Minecraft Launcher\MinecraftLauncher.exe",
+  "$env:LOCALAPPDATA\Programs\Minecraft Launcher\MinecraftLauncher.exe"
 )
 foreach ($p in $paths) { if (Test-Path $p) { exit 0 } }
 $a = Get-StartApps | Where-Object {
@@ -342,7 +342,7 @@ impl eframe::App for GojoLauncher {
             ui.label(egui::RichText::new(&self.status).color(egui::Color32::LIGHT_BLUE));
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
-                ui.label("Gojo Launcher 0.4 • Perfis, ferramentas e instaladores oficiais");
+                ui.label("Gojo Launcher 0.5 • Deteção melhorada do Minecraft");
                 ui.label("Nota: perfil local não substitui autenticação Microsoft nem permite entrar em servidores premium.");
             });
         });
