@@ -1,4 +1,5 @@
 use eframe::egui;
+use std::process::Command;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Edition {
@@ -13,6 +14,43 @@ impl Edition {
             Self::Java => "Minecraft Java",
             Self::Bedrock => "Minecraft Bedrock",
         }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn start_menu_name(self) -> &'static str {
+        match self {
+            Self::Java => "Minecraft Launcher",
+            Self::Bedrock => "Minecraft for Windows",
+        }
+    }
+}
+
+fn launch_edition(edition: Edition) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let app_name = edition.start_menu_name();
+        let script = format!(
+            "$app = Get-StartApps | Where-Object {{ $_.Name -eq '{}' }} | Select-Object -First 1;              if (-not $app) {{ Write-Error 'A aplicação não foi encontrada no menu Iniciar. Instala a edição oficial pela Microsoft Store ou pelo site oficial.'; exit 2 }};              Start-Process ('shell:AppsFolder\\' + $app.AppID)",
+            app_name
+        );
+
+        let output = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .output()
+            .map_err(|e| format!("Não foi possível iniciar o PowerShell: {e}"))?;
+
+        if output.status.success() {
+            Ok(format!("A abrir {}...", edition.label()))
+        } else {
+            let error = String::from_utf8_lossy(&output.stderr);
+            Err(format!("Não foi possível abrir {}. {}", edition.label(), error.trim()))
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = edition;
+        Err("A abertura automática está disponível apenas no Windows.".into())
     }
 }
 
@@ -57,13 +95,13 @@ impl eframe::App for GojoLauncher {
             ui.add_space(18.0);
             ui.group(|ui| {
                 ui.heading(self.edition.label());
-                ui.label("Nome do jogador");
+                ui.label("Nome do perfil (informativo nesta versão)");
                 ui.text_edit_singleline(&mut self.username);
 
                 match self.edition {
                     Edition::Java => {
                         ui.add_space(8.0);
-                        ui.label("Versão Java");
+                        ui.label("Versão preferida (a seleção ainda não altera a versão iniciada)");
                         egui::ComboBox::from_id_salt("java_version")
                             .selected_text(if self.java_version.is_empty() {
                                 "Selecionar versão"
@@ -82,17 +120,16 @@ impl eframe::App for GojoLauncher {
                     }
                     Edition::Bedrock => {
                         ui.add_space(8.0);
-                        ui.label("Minecraft Bedrock para Windows");
-                        ui.label("A instalação e a abertura da Bedrock ainda precisam de integração.");
+                        ui.label("Abre a aplicação oficial Minecraft for Windows instalada no PC.");
                     }
                 }
             });
 
             ui.add_space(16.0);
             if ui.button("Jogar").clicked() {
-                self.status = match self.edition {
-                    Edition::Java => "Java selecionado. Ainda falta ligar a instalação, autenticação e inicialização do jogo.".into(),
-                    Edition::Bedrock => "Bedrock selecionado. Ainda falta integrar a deteção/abertura do Minecraft for Windows.".into(),
+                self.status = match launch_edition(self.edition) {
+                    Ok(message) => message,
+                    Err(message) => message,
                 };
             }
 
@@ -101,7 +138,7 @@ impl eframe::App for GojoLauncher {
 
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
-                ui.label("Launcher Gojo • Java e Bedrock • Em desenvolvimento");
+                ui.label("Launcher Gojo • Abre jogos oficiais já instalados");
             });
         });
     }
