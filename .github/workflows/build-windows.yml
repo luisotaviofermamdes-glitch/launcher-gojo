@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "scripts/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/build-windows.yml"
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Gojo launcher for Windows
+    name: Build Gojo launcher for Windows x64
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -23,16 +24,42 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Build release executable
-        run: cargo build --release
+      - name: Check formatting
+        run: cargo fmt --all -- --check
 
-      - name: Upload executable
+      - name: Run Clippy
+        run: cargo clippy --release --target x86_64-pc-windows-msvc -- -D warnings
+
+      - name: Build release executable
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Prepare distribution folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/launcher-gojo.exe" "dist/Launcher-Gojo.exe"
+          Invoke-WebRequest -Uri "https://aka.ms/vc14/vc_redist.x64.exe" -OutFile "dist/vc_redist.x64.exe"
+          @"
+          1. Se o Windows pedir VCRUNTIME140.dll, executa vc_redist.x64.exe e escolhe Install.
+          2. Abre Launcher-Gojo.exe.
+          3. O Minecraft Java/Bedrock tem de estar instalado pela fonte oficial.
+          "@ | Set-Content "dist/LEIA-ME.txt" -Encoding UTF8
+          Compress-Archive -Path "dist/*" -DestinationPath "Launcher-Gojo-Windows-x64.zip" -Force
+
+      - name: Upload executable and package
         uses: actions/upload-artifact@v4
         with:
           name: Launcher-Gojo-Windows-x64
-          path: target/release/launcher-gojo.exe
+          path: |
+            dist/Launcher-Gojo.exe
+            dist/vc_redist.x64.exe
+            dist/LEIA-ME.txt
+            Launcher-Gojo-Windows-x64.zip
           if-no-files-found: error
