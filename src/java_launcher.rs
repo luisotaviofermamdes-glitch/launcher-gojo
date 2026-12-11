@@ -251,3 +251,39 @@ pub fn launch_java(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<Child,St
  crate::library_assets::install_libraries_and_assets(version_id)?;
  build_java_command(version_id,auth,ram_gb)?.spawn().map_err(|e|format!("Não consegui iniciar o Minecraft: {e}. O registo fica em %APPDATA%\\GojoLauncher\\logs\\latest.log"))
 }
+
+
+/// Instala uma versão principal do Java no diretório privado do Gojo.
+pub fn install_java_major(major: u64) -> Result<PathBuf, String> {
+    if !(8..=26).contains(&major) {
+        return Err("Escolhe uma versão Java entre 8 e 26.".into());
+    }
+    install_java_runtime(major)
+}
+
+/// Devolve as versões principais de Java já disponíveis no computador e nos runtimes do Gojo.
+pub fn installed_java_majors() -> Vec<u64> {
+    let mut majors = Vec::new();
+    for candidate in java_candidates() {
+        if let Some(major) = java_version_of(&candidate) {
+            if !majors.contains(&major) { majors.push(major); }
+        }
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let root = PathBuf::from(appdata).join("GojoLauncher").join("runtimes");
+        if let Ok(entries) = fs::read_dir(root) {
+            for entry in entries.flatten() {
+                if let Ok(files) = fs::read_dir(entry.path()) {
+                    for file in files.flatten() {
+                        let java = file.path().join("bin").join("java.exe");
+                        if let Some(major) = java_version_of(&java) {
+                            if !majors.contains(&major) { majors.push(major); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    majors.sort_unstable();
+    majors
+}
