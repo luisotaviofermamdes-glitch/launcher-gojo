@@ -11,9 +11,17 @@ fn game_root()->Result<PathBuf,String>{Ok(PathBuf::from(std::env::var_os("APPDAT
 fn safe(s:&str)->bool{!s.is_empty()&&s.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'.'|'_'|'-'))}
 fn allowed_rules(value:&Value)->bool{
  let Some(rules)=value.as_array() else{return true};let mut allowed=false;
- for rule in rules{let action=rule["action"].as_str().unwrap_or("disallow");let os=&rule["os"];
- let name=os["name"].as_str();let arch=os["arch"].as_str();
- if name.map(|n|n=="windows").unwrap_or(true)&&arch.map(|a|a=="x86_64").unwrap_or(true){allowed=action=="allow";}}
+ for rule in rules{
+  let action=rule["action"].as_str().unwrap_or("disallow");
+  let os=&rule["os"];
+  let name=os["name"].as_str();let arch=os["arch"].as_str();
+  // Features such as quick-play are not enabled by this offline launcher.
+  // A rule requiring one of those features must therefore not be applied.
+  let requires_unsupported_feature=rule.get("features").and_then(Value::as_object)
+   .map(|features|features.values().any(|v|v.as_bool()==Some(true))).unwrap_or(false);
+  if !requires_unsupported_feature && name.map(|n|n=="windows").unwrap_or(true)
+   && arch.map(|a|a=="x86_64").unwrap_or(true){allowed=action=="allow";}
+ }
  allowed
 }
 fn arg_strings(value:&Value)->Vec<String>{
