@@ -18,10 +18,6 @@ impl Edition {
     fn label(self) -> &'static str {
         match self { Self::Java => "Minecraft Java", Self::Bedrock => "Minecraft Bedrock" }
     }
-    #[cfg(target_os = "windows")]
-    fn app_name(self) -> &'static str {
-        match self { Self::Java => "Minecraft Launcher", Self::Bedrock => "Minecraft for Windows" }
-    }
 }
 
 #[derive(Serialize, Deserialize)]
