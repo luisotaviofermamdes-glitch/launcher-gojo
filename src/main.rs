@@ -230,10 +230,12 @@ struct GojoLauncher {
     settings: Settings,
     status: String,
     available_versions: Vec<String>,
+    device_login: Option<crate::microsoft_auth::DeviceLogin>,
+    authenticated: Option<crate::microsoft_auth::AuthenticatedMinecraft>,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into(), "1.21.10".into(), "1.21.8".into(), "1.20.1".into()] } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into(), "1.21.10".into(), "1.21.8".into(), "1.20.1".into()], device_login: None, authenticated: None } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -299,6 +301,53 @@ impl eframe::App for GojoLauncher {
                 }
                 if self.settings.edition == Edition::Java {
                     ui.add_space(8.0);
+                    ui.separator();
+                    ui.heading("Conta Microsoft");
+                    if let Some(session) = &self.authenticated {
+                        ui.label(format!("Sessão ativa: {} (Minecraft Java)", session.profile.name));
+                        if ui.button("Terminar sessão").clicked() {
+                            self.authenticated = None;
+                            self.device_login = None;
+                            self.status = "Sessão terminada. O token foi removido da memória.".into();
+                        }
+                    } else {
+                        if ui.button("Entrar com Microsoft").clicked() {
+                            self.status = "A pedir código de autenticação...".into();
+                            match crate::microsoft_auth::request_device_code() {
+                                Ok(code) => {
+                                    self.status = "Código criado. Abre o endereço indicado e autoriza a aplicação.".into();
+                                    self.device_login = Some(code);
+                                }
+                                Err(e) => self.status = e,
+                            }
+                        }
+                        if let Some(code) = &self.device_login {
+                            ui.label("1. Abre este endereço e introduz o código:");
+                            ui.hyperlink_to(&code.verification_uri, &code.verification_uri);
+                            ui.heading(egui::RichText::new(&code.user_code).size(26.0).strong());
+                            ui.label(&code.message);
+                            if ui.button("Já autorizei — concluir login").clicked() {
+                                let pending = self.device_login.clone();
+                                self.status = "A aguardar confirmação Microsoft...".into();
+                                if let Some(pending) = pending {
+                                    match crate::microsoft_auth::complete_device_login(&pending) {
+                                        Ok(session) => {
+                                            self.settings.nickname = session.profile.name.clone();
+                                            self.status = format!("Sessão iniciada: {}", session.profile.name);
+                                            self.authenticated = Some(session);
+                                            self.device_login = None;
+                                        }
+                                        Err(e) => self.status = format!("Login não concluído: {e}"),
+                                    }
+                                }
+                            }
+                            if ui.button("Cancelar código").clicked() {
+                                self.device_login = None;
+                                self.status = "Pedido de login cancelado.".into();
+                            }
+                        }
+                    }
+                    ui.separator();
                     ui.label("Versão preferida (lista oficial de lançamentos Mojang)");
                     if ui.button("Atualizar lista de versões").clicked() {
                         match fetch_release_versions() {
@@ -422,7 +471,24 @@ impl eframe::App for GojoLauncher {
                 let saved = save_settings(&self.settings);
                 self.status = match saved {
                     Err(e) => format!("Não consegui guardar as definições: {e}"),
-                    Ok(()) => match launch_edition(self.settings.edition) { Ok(m) => m, Err(e) => e },
+                    Ok(()) => match self.settings.edition {
+                        Edition::Bedrock => match launch_edition(Edition::Bedrock) { Ok(m) => m, Err(e) => e },
+                        Edition::Java => {
+                            if let Some(session) = &self.authenticated {
+                                let player = crate::java_launcher::PlayerAuth {
+                                    username: session.profile.name.clone(),
+                                    uuid: session.profile.id.clone(),
+                                    access_token: session.access_token.clone(),
+                                };
+                                match crate::java_launcher::launch_java(&self.settings.java_version, &player, self.settings.ram_gb) {
+                                    Ok(_) => format!("Minecraft Java {} iniciado.", self.settings.java_version),
+                                    Err(e) => format!("Não foi possível iniciar o jogo: {e}"),
+                                }
+                            } else {
+                                "Inicia sessão com uma conta Microsoft que tenha Minecraft Java para jogar.".into()
+                            }
+                        }
+                    },
                 };
             }
             ui.add_space(10.0);
