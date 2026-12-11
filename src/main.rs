@@ -244,23 +244,22 @@ impl Default for GojoLauncher {
 
 impl eframe::App for GojoLauncher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if let Some(receiver) = &self.launch_receiver {
-            match receiver.try_recv() {
-                Ok(result) => {
-                    self.status = match result {
-                        Ok(message) => message,
-                        Err(error) => format!("Não foi possível iniciar o jogo: {error}"),
-                    };
-                    self.launching = false;
-                    self.launch_receiver = None;
-                }
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    self.status = "O processo de preparação do Minecraft terminou inesperadamente.".into();
-                    self.launching = false;
-                    self.launch_receiver = None;
-                }
-                Err(mpsc::TryRecvError::Empty) => {}
+        let launch_result = self.launch_receiver.as_ref().map(|receiver| receiver.try_recv());
+        match launch_result {
+            Some(Ok(result)) => {
+                self.status = match result {
+                    Ok(message) => message,
+                    Err(error) => format!("Não foi possível iniciar o jogo: {error}"),
+                };
+                self.launching = false;
+                self.launch_receiver = None;
             }
+            Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                self.status = "O processo de preparação do Minecraft terminou inesperadamente.".into();
+                self.launching = false;
+                self.launch_receiver = None;
+            }
+            Some(Err(mpsc::TryRecvError::Empty)) | None => {}
         }
         let mut style = (*ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
