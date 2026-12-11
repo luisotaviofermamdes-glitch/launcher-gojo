@@ -229,7 +229,7 @@ struct GojoLauncher {
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into(), "1.21.10".into(), "1.21.8".into(), "1.20.1".into()], device_login: None, authenticated: None } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into(), "1.21.10".into(), "1.21.8".into(), "1.20.1".into()] } }
 }
 
 impl eframe::App for GojoLauncher {
