@@ -34,6 +34,14 @@ fn extract_natives(jar:&Path,dest:&Path)->Result<(),String>{
  let mut bytes=Vec::new();entry.read_to_end(&mut bytes).map_err(|e|e.to_string())?;fs::write(out,bytes).map_err(|e|e.to_string())?;
  }Ok(())
 }
+fn maven_artifact_path(coordinate:&str)->Option<PathBuf>{
+ let (parts,extension)=coordinate.split_once('@').unwrap_or((coordinate,"jar"));
+ let fields=parts.split(':').collect::<Vec<_>>();
+ if fields.len()<3||fields.len()>4||fields.iter().any(|v|v.is_empty()||v.contains('/')||v.contains('\\\\')){return None}
+ let group=fields[0].replace('.',"/");let artifact=fields[1];let version=fields[2];
+ let classifier=fields.get(3).map(|v|format!("-{v}")).unwrap_or_default();
+ Some(PathBuf::from(format!("{group}/{artifact}/{version}/{artifact}-{version}{classifier}.{extension}")))
+}
 /// Instala todos os artefactos de bibliotecas compatíveis com Windows x64 e os assets.
 pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
  if version_id.is_empty()||!version_id.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'.'|'_'|'-')){return Err("Versão inválida.".into())}
@@ -47,6 +55,14 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
   if let Some(artifact)=lib.pointer("/downloads/artifact"){
    if let (Some(url),Some(rel))=(artifact["url"].as_str(),artifact["path"].as_str()){
     let path=root.join("libraries").join(safe_rel(rel)?);download(&c,url,&path,artifact["sha1"].as_str())?;count+=1;
+   }
+  }else if let Some(name)=lib["name"].as_str(){
+   if let Some(rel)=maven_artifact_path(name){
+    let rel=safe_rel(rel.to_str().unwrap_or_default())?;
+    let path=root.join("libraries").join(&rel);
+    let base=lib["url"].as_str().unwrap_or("https://libraries.minecraft.net/");
+    let url=format!("{}{}",base.trim_end_matches('/'),format!("/{}/",rel.to_string_lossy()).trim_start_matches('/'));
+    download(&c,&url,&path,None)?;count+=1;
    }
   }
   if let Some(classifiers)=lib.pointer("/downloads/classifiers"){
