@@ -112,3 +112,50 @@ pub fn install(loader: &str, minecraft_version: &str) -> Result<String, String> 
     run_installer(&java, &jar, &args)?;
     Ok(format!("{loader} instalado para Minecraft {minecraft_version}. Escolhe o perfil {loader} no Gojo e inicia o jogo."))
 }
+
+/// Lista todas as versões do loader compatíveis com a versão-base selecionada.
+pub fn available_versions(loader: &str, minecraft_version: &str) -> Result<Vec<String>, String> {
+    let http = client()?;
+    let mut versions = match loader {
+        "fabric" => {
+            let data: Vec<serde_json::Value> = http.get(format!("https://meta.fabricmc.net/v2/versions/loader/{minecraft_version}"))
+                .send().and_then(reqwest::blocking::Response::error_for_status)
+                .map_err(|e| format!("Falha ao consultar versões Fabric: {e}"))?
+                .json().map_err(|e| e.to_string())?;
+            data.iter().filter_map(|v| v.pointer("/loader/version").and_then(|x| x.as_str()).map(str::to_string)).collect()
+        }
+        "forge" => {
+            #[derive(serde::Deserialize)]
+            struct Promotions { promos: std::collections::HashMap<String, String> }
+            let data: Promotions = http.get("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json")
+                .send().and_then(reqwest::blocking::Response::error_for_status)
+                .map_err(|e| format!("Falha ao consultar versões Forge: {e}"))?
+                .json().map_err(|e| e.to_string())?;
+            let prefix = format!("{minecraft_version}-");
+            data.promos.into_iter().filter_map(|(key, value)| key.strip_prefix(&prefix).map(|_| value))
+                .collect()
+        }
+        "neoforge" => {
+            let prefix = format!("{}.", minecraft_version.strip_prefix("1.").ok_or("Versão Minecraft inválida.")?);
+            let xml = http.get("https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml")
+                .send().and_then(reqwest::blocking::Response::error_for_status)
+                .map_err(|e| format!("Falha ao consultar versões NeoForge: {e}"))?
+                .text().map_err(|e| e.to_string())?;
+            xml.split("<version>").skip(1).filter_map(|v| v.split("</version>").next())
+                .filter(|v| v.starts_with(&prefix)).map(str::to_string).collect()
+        }
+        "quilt" => {
+            let data: Vec<serde_json::Value> = http.get(format!("https://meta.quiltmc.org/v3/versions/loader/{minecraft_version}"))
+                .send().and_then(reqwest::blocking::Response::error_for_status)
+                .map_err(|e| format!("Falha ao consultar versões Quilt: {e}"))?
+                .json().map_err(|e| e.to_string())?;
+            data.iter().filter_map(|v| v.pointer("/loader/version").and_then(|x| x.as_str()).map(str::to_string)).collect()
+        }
+        _ => return Err("Loader desconhecido.".into()),
+    };
+    versions.sort();
+    versions.dedup();
+    versions.reverse();
+    if versions.is_empty() { return Err(format!("Não existem versões de {loader} disponíveis para Minecraft {minecraft_version}.")); }
+    Ok(versions)
+}
