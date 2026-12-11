@@ -308,7 +308,6 @@ impl eframe::App for GojoLauncher {
                         }
                     } else {
                         if ui.button("Entrar com Microsoft").clicked() {
-                            self.status = "A pedir código de autenticação...".into();
                             match crate::microsoft_auth::request_device_code() {
                                 Ok(code) => {
                                     self.status = "Código criado. Abre o endereço indicado e autoriza a aplicação.".into();
@@ -369,8 +368,6 @@ impl eframe::App for GojoLauncher {
             if self.settings.edition == Edition::Java {
                 if ui.button("⬇  INSTALAR VERSÃO JAVA COMPLETA").clicked() {
                     let version = self.settings.java_version.clone();
-                    self.status = format!("A instalar Minecraft Java {version}... aguarda.");
-                    ctx.request_repaint();
                     self.status = match crate::installer::install_complete_java_version(&version) {
                         Ok(path) => format!("Minecraft Java {version} instalado. Client: {}", path.display()),
                         Err(e) => format!("Erro na instalação: {e}"),
