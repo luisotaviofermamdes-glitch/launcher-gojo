@@ -65,6 +65,31 @@ fn launch_edition(edition: Edition) -> Result<String, String> {
     { let _ = edition; Err("A abertura automática está disponível apenas no Windows.".into()) }
 }
 
+
+fn minecraft_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(".minecraft"))
+}
+fn open_folder(path: &PathBuf) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        fs::create_dir_all(path).map_err(|e| format!("Não consegui criar a pasta: {e}"))?;
+        Command::new("explorer.exe").arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = path; Err("Esta função está disponível apenas no Windows.".into()) }
+}
+fn check_java_launcher() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command",
+                "if (Get-StartApps | Where-Object { $_.Name -eq 'Minecraft Launcher' }) { exit 0 } else { exit 1 }"])
+            .status().map(|s| s.success()).unwrap_or(false)
+    }
+    #[cfg(not(target_os = "windows"))]
+    { false }
+}
+
 fn open_official_download() -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -145,6 +170,30 @@ impl eframe::App for GojoLauncher {
                     self.status = match open_official_download() {
                         Ok(()) => "A abrir a página oficial de download.".into(),
                         Err(e) => e,
+                    };
+                }
+            });
+            ui.add_space(12.0);
+            ui.collapsing("Ferramentas e pastas do Minecraft Java", |ui| {
+                ui.label(if check_java_launcher() { "Launcher Java encontrado no menu Iniciar." } else { "Launcher Java não encontrado no menu Iniciar." });
+                if ui.button("Abrir pasta .minecraft").clicked() {
+                    self.status = match minecraft_dir().ok_or("APPDATA não encontrado.".to_string()).and_then(|p| open_folder(&p).map(|_| "A abrir .minecraft.".to_string())) {
+                        Ok(m) => m, Err(e) => e,
+                    };
+                }
+                if ui.button("Abrir pasta mods").clicked() {
+                    self.status = match minecraft_dir().map(|p| p.join("mods")).ok_or("APPDATA não encontrado.".to_string()).and_then(|p| open_folder(&p).map(|_| "A abrir a pasta mods.".to_string())) {
+                        Ok(m) => m, Err(e) => e,
+                    };
+                }
+                if ui.button("Abrir pasta resourcepacks").clicked() {
+                    self.status = match minecraft_dir().map(|p| p.join("resourcepacks")).ok_or("APPDATA não encontrado.".to_string()).and_then(|p| open_folder(&p).map(|_| "A abrir resourcepacks.".to_string())) {
+                        Ok(m) => m, Err(e) => e,
+                    };
+                }
+                if ui.button("Abrir pasta saves").clicked() {
+                    self.status = match minecraft_dir().map(|p| p.join("saves")).ok_or("APPDATA não encontrado.".to_string()).and_then(|p| open_folder(&p).map(|_| "A abrir saves.".to_string())) {
+                        Ok(m) => m, Err(e) => e,
                     };
                 }
             });
