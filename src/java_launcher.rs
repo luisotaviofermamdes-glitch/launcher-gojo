@@ -34,6 +34,16 @@ fn arg_strings(value:&Value)->Vec<String>{
   }
  }out
 }
+fn maven_artifact_path(coordinate:&str)->Option<PathBuf>{
+ let (parts,extension)=coordinate.split_once('@').map(|(a,b)|(a,b)).unwrap_or((coordinate,"jar"));
+ let fields=parts.split(':').collect::<Vec<_>>();
+ if fields.len()<3||fields.len()>4||fields.iter().any(|v|v.is_empty()||v.contains('/')||v.contains('\\\\')){return None}
+ let group=fields[0].replace('.',"/");
+ let artifact=fields[1];let version=fields[2];
+ let classifier=fields.get(3).map(|v|format!("-{v}")).unwrap_or_default();
+ Some(PathBuf::from(format!("{group}/{artifact}/{version}/{artifact}-{version}{classifier}.{extension}")))
+}
+
 fn replace_tokens(s:&str, values:&[(&str,String)])->String{
  let mut out=s.to_string();for (key,value) in values{out=out.replace(key,value);}out
 }
@@ -221,6 +231,10 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
   if !allowed_rules(&lib["rules"]){continue}
   if let Some(path)=lib.pointer("/downloads/artifact/path").and_then(Value::as_str){
    classpath.push(root.join("libraries").join(path));
+  }else if let Some(name)=lib["name"].as_str(){
+   if let Some(path)=maven_artifact_path(name){
+    classpath.push(root.join("libraries").join(path));
+   }
   }
  }}
  classpath.push(root.join("versions").join(&base_version_id).join(format!("{base_version_id}.jar")));
