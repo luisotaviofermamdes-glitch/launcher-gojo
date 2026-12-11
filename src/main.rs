@@ -8,6 +8,8 @@ pub mod installer;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, process::Command};
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 enum Edition {
@@ -91,6 +93,7 @@ exit 2
 "#,
         };
         let output = Command::new("powershell.exe")
+            .creation_flags(0x08000000)
             .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
             .output()
             .map_err(|e| format!("Erro ao iniciar o PowerShell: {e}"))?;
@@ -109,7 +112,7 @@ exit 2
 fn detect_java() -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        let output = Command::new("cmd").args(["/C", "where java"]).output()
+        let output = Command::new("cmd").creation_flags(0x08000000).args(["/C", "where java"]).output()
             .map_err(|e| format!("Não consegui verificar o Java: {e}"))?;
         if !output.status.success() { return Err("Java não encontrado. Instala o Java 21 e tenta novamente.".into()); }
         let path = String::from_utf8_lossy(&output.stdout).lines().next().unwrap_or("").trim().to_string();
@@ -126,10 +129,11 @@ fn detect_java() -> Result<String, String> {
 fn install_java_runtime() -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        let winget = Command::new("winget").args(["--version"]).output()
+        let winget = Command::new("winget").creation_flags(0x08000000).args(["--version"]).output()
             .map_err(|_| "O winget não está disponível. Atualiza o Instalador de Aplicações na Microsoft Store.".to_string())?;
         if !winget.status.success() { return Err("O winget não está disponível neste Windows.".into()); }
         Command::new("winget")
+            .creation_flags(0x08000000)
             .args(["install", "--id", "EclipseAdoptium.Temurin.21.JRE", "--exact", "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"])
             .spawn()
             .map_err(|e| format!("Não consegui iniciar a instalação do Java 21: {e}"))?;
