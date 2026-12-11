@@ -233,7 +233,20 @@ struct ModrinthFile {
     primary: bool,
 }
 #[derive(Deserialize)]
+struct ModrinthDependency {
+    project_id: Option<String>,
+    version_id: Option<String>,
+    #[serde(default)]
+    dependency_type: String,
+}
+#[derive(Deserialize)]
 struct ModrinthVersion {
+    #[serde(default)]
+    version_number: String,
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    dependencies: Vec<ModrinthDependency>,
     files: Vec<ModrinthFile>,
 }
 
@@ -260,28 +273,97 @@ fn install_modrinth_project(project_id: &str, game_version: &str, loader: &str) 
         .and_then(|meta| meta["inheritsFrom"].as_str().map(str::to_string))
         .unwrap_or_else(|| game_version.to_string());
     let client = reqwest::blocking::Client::builder()
-        .user_agent("GojoLauncher/0.8 (https://github.com/luisotaviofermamdes-glitch/launcher-gojo)")
+        .user_agent("GojoLauncher/0.9 (https://github.com/luisotaviofermamdes-glitch/launcher-gojo)")
         .timeout(std::time::Duration::from_secs(180))
         .build().map_err(|e| e.to_string())?;
-    let versions = client.get(format!("https://api.modrinth.com/v2/project/{project_id}/version"))
-         .query(&[("game_versions", format!(r#"["{base_game_version}"]"#)), ("loaders", format!(r#"["{loader}"]"#))])
-        .send().and_then(reqwest::blocking::Response::error_for_status)
-        .map_err(|e| format!("Não encontrei uma versão compatível deste mod: {e}"))?
-        .json::<Vec<ModrinthVersion>>()
-        .map_err(|e| format!("Resposta de versões inválida: {e}"))?;
-    let version = versions.first().ok_or("Este mod não tem ficheiro para a versão do Minecraft e loader selecionados.")?;
-    let file = version.files.iter().find(|f| f.primary).or_else(|| version.files.first())
-        .ok_or("O mod não disponibilizou um ficheiro para download.")?;
     let root = minecraft_dir().ok_or("APPDATA não encontrado.")?;
     let mods = root.join("mods");
     fs::create_dir_all(&mods).map_err(|e| format!("Não consegui criar a pasta mods: {e}"))?;
-    let destination = mods.join(&file.filename);
+    let mut installed = std::collections::HashSet::new();
+    let mut downloaded = Vec::new();
+    install_modrinth_project_tree(
+        &client, project_id, None, &base_game_version, loader, &mods,
+        &mut installed, &mut downloaded, 0,
+    )?;
+    if downloaded.is_empty() {
+        return Err("O Modrinth não disponibilizou ficheiros compatíveis para instalar.".into());
+    }
+    Ok(format!(
+        "{} ficheiro(s) instalado(s), incluindo dependências obrigatórias: {}. Reinicia o Minecraft para carregar os mods.",
+        downloaded.len(), downloaded.join(", ")
+    ))
+}
+
+fn install_modrinth_project_tree(
+    client: &reqwest::blocking::Client,
+    project_id: &str,
+    pinned_version_id: Option<&str>,
+    game_version: &str,
+    loader: &str,
+    mods_dir: &std::path::Path,
+    installed: &mut std::collections::HashSet<String>,
+    downloaded: &mut Vec<String>,
+    depth: usize,
+) -> Result<(), String> {
+    if depth > 12 {
+        return Err("A cadeia de dependências deste mod é demasiado profunda.".into());
+    }
+    if !installed.insert(project_id.to_string()) {
+        return Ok(());
+    }
+
+    let versions_url = if let Some(version_id) = pinned_version_id {
+        format!("https://api.modrinth.com/v2/version/{version_id}")
+    } else {
+        format!("https://api.modrinth.com/v2/project/{project_id}/version")
+    };
+    let mut request = client.get(versions_url);
+    if pinned_version_id.is_none() {
+        request = request.query(&[
+            ("game_versions", format!(r#"[ "{game_version}" ]"#)),
+            ("loaders", format!(r#"[ "{loader}" ]"#)),
+        ]);
+    }
+    let response = request.send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|e| format!("Não consegui obter versões/dependências do mod {project_id}: {e}"))?;
+    let version = if pinned_version_id.is_some() {
+        response.json::<ModrinthVersion>()
+            .map_err(|e| format!("Resposta de dependência inválida ({project_id}): {e}"))?
+    } else {
+        response.json::<Vec<ModrinthVersion>>()
+            .map_err(|e| format!("Resposta de versões inválida ({project_id}): {e}"))?
+            .into_iter().next()
+            .ok_or_else(|| format!("Não existe versão compatível para a dependência {project_id} no Minecraft {game_version} ({loader})."))?
+    };
+
+    for dependency in &version.dependencies {
+        if dependency.dependency_type != "required" {
+            continue;
+        }
+        let dependency_project = dependency.project_id.as_deref();
+        let dependency_version = dependency.version_id.as_deref();
+        if let Some(dep_project_id) = dependency_project {
+            install_modrinth_project_tree(
+                client, dep_project_id, dependency_version, game_version, loader,
+                mods_dir, installed, downloaded, depth + 1,
+            )?;
+        } else if dependency_version.is_some() {
+            return Err("O Modrinth indicou uma dependência obrigatória sem identificador de projeto.".into());
+        }
+    }
+
+    let file = version.files.iter().find(|f| f.primary).or_else(|| version.files.first())
+        .ok_or_else(|| format!("O mod {project_id} não disponibilizou um ficheiro para download."))?;
+    let destination = mods_dir.join(&file.filename);
     let mut response = client.get(&file.url).send()
         .and_then(reqwest::blocking::Response::error_for_status)
-        .map_err(|e| format!("Falha ao transferir o mod: {e}"))?;
-    let mut output = fs::File::create(&destination).map_err(|e| e.to_string())?;
-    std::io::copy(&mut response, &mut output).map_err(|e| format!("Download incompleto: {e}"))?;
-    Ok(format!("Mod instalado: {}. Reinicia o Minecraft para o carregar.", file.filename))
+        .map_err(|e| format!("Falha ao transferir {}: {e}", file.filename))?;
+    let mut output = fs::File::create(&destination).map_err(|e| format!("Não consegui criar {}: {e}", file.filename))?;
+    std::io::copy(&mut response, &mut output)
+        .map_err(|e| format!("Download incompleto de {}: {e}", file.filename))?;
+    downloaded.push(format!("{} ({})", file.filename, version.version_number));
+    Ok(())
 }
 
 fn import_local_mods() -> Result<String, String> {
