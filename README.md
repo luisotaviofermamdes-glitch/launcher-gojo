@@ -1,36 +1,29 @@
 # Launcher Gojo
 
-Launcher desktop para Minecraft Java, com identidade visual própria inspirada no tema Gojo.
+Projeto de launcher para Windows baseado no código do launcher do [Horizon](https://github.com/horizon-rust/horizon).
 
-## Código incluído
+## O que está no repositório
 
-- `Cargo.toml`: projeto Rust.
-- `src/main.rs`: primeira interface desktop, com campo de perfil local, seletor de versão e botões.
-- `.github/workflows/build-windows.yml`: compilação automática para Windows x64.
+- `src/main.rs` e `Cargo.toml`: protótipo independente da interface Gojo.
+- `.github/workflows/build-windows.yml`: descarrega o código-fonte do Horizon e tenta compilar o launcher original para Windows, publicando o executável como artefacto.
 
-## Estado do projeto
+## Importante: o que este launcher inicia
 
-Esta é a primeira base funcional da interface, ainda em desenvolvimento. **Ainda não instala nem inicia o Minecraft.** Também não tem autenticação Microsoft integrada nem suporte offline completo. O perfil local que aparece na interface é apenas visual nesta etapa.
+O Horizon é um jogo/engine próprio, não é um launcher vanilla do Minecraft Java. O launcher original prepara versões Horizon. Esta compilação usa o launcher original como base; não o transforma automaticamente num launcher para todas as versões Minecraft.
 
-O projeto Horizon foi indicado como referência para a evolução do launcher: https://github.com/horizon-rust/horizon. O código do Horizon ainda não foi incorporado nesta versão.
+O launcher Horizon utiliza autenticação Microsoft e requer uma conta que possua Minecraft Java Edition para os recursos que dependem dessa licença. O código original não oferece nomes offline. Não existe bypass de autenticação nesta versão.
 
-## Gerar o executável
+## Compilar
 
-1. Abre a aba **Actions**.
-2. Escolhe **Build Launcher Gojo (Windows)**.
-3. Clica em **Run workflow**.
-4. Quando a compilação terminar, descarrega o artefacto **Launcher-Gojo-Windows-x64**.
+1. Abra **Actions**.
+2. Escolha **Build Launcher Gojo (Windows)**.
+3. Clique em **Run workflow**.
+4. Se a compilação passar, descarregue **Launcher-Gojo-Windows-x64** nos artefactos da execução.
 
-## Compilar no Windows
+## Estado
 
-Instala o Rust stable e executa na pasta do projeto:
+A interface Gojo ainda é um protótipo separado. A integração da identidade visual, nome, ícone e eventuais ajustes no launcher Horizon ainda precisa de ser feita e testada. O executável só deve ser considerado pronto depois de uma execução bem-sucedida do workflow.
 
-```powershell
-cargo build --release
-```
+## Licenças
 
-O executável será criado em `target/release/launcher-gojo.exe`.
-
-## Licenças e créditos
-
-A interface inicial é código deste repositório. O Horizon é um projeto separado e será integrado apenas respeitando a licença e os avisos de copyright aplicáveis.
+O launcher Horizon é licenciado sob LGPL-3.0-or-later. Consulte o repositório original e preserve os avisos de copyright e os termos da licença ao distribuir versões modificadas.
