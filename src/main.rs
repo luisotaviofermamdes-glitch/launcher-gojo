@@ -230,7 +230,7 @@ fn search_modrinth(query: &str, loader: &str) -> Result<Vec<ModrinthHit>, String
 
 fn install_modrinth_project(project_id: &str, game_version: &str, loader: &str) -> Result<String, String> {
     let base_game_version = minecraft_dir()
-        .and_then(|root| fs::read_to_string(root.join("versions").join(game_version).join(format!("{game_version}.json")).ok()?)
+        .and_then(|root| fs::read_to_string(root.join("versions").join(game_version).join(format!("{game_version}.json")))
             .ok())
         .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
         .and_then(|meta| meta["inheritsFrom"].as_str().map(str::to_string))
