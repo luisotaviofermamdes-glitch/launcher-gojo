@@ -320,6 +320,25 @@ fn open_official_download() -> Result<(), String> {
 }
 
 
+fn installed_loader_profiles() -> Vec<String> {
+    let Some(appdata) = std::env::var_os("APPDATA") else { return Vec::new() };
+    let versions_dir = PathBuf::from(appdata).join(".minecraft").join("versions");
+    let Ok(entries) = fs::read_dir(versions_dir) else { return Vec::new() };
+    let mut profiles = Vec::new();
+    for entry in entries.flatten() {
+        let id = entry.file_name().to_string_lossy().to_string();
+        let is_loader = id.contains("fabric-loader") || id.contains("-forge-")
+            || id.contains("neoforge-") || id.contains("quilt-loader");
+        if !is_loader { continue; }
+        let json_path = entry.path().join(format!("{id}.json"));
+        let Ok(contents) = fs::read_to_string(json_path) else { continue };
+        let Ok(meta) = serde_json::from_str::<serde_json::Value>(&contents) else { continue };
+        if meta["inheritsFrom"].as_str().is_some() { profiles.push(id); }
+    }
+    profiles.sort();
+    profiles
+}
+
 #[derive(Deserialize)]
 struct VersionManifest { versions: Vec<VersionEntry> }
 #[derive(Deserialize)]
@@ -399,7 +418,17 @@ impl eframe::App for GojoLauncher {
         let loader_install_result = self.loader_install_receiver.as_ref().map(|receiver| receiver.try_recv());
         match loader_install_result {
             Some(Ok(result)) => {
-                self.status = result.unwrap_or_else(|error| format!("Erro ao instalar loader: {error}"));
+                match result {
+                    Ok(message) => {
+                        self.status = message;
+                        for profile in installed_loader_profiles() {
+                            if !self.available_versions.contains(&profile) {
+                                self.available_versions.push(profile);
+                            }
+                        }
+                    }
+                    Err(error) => self.status = format!("Erro ao instalar loader: {error}"),
+                }
                 self.loader_install_receiver = None;
                 self.loader_installing = false;
             }
