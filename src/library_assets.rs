@@ -35,6 +35,7 @@ pub fn install_libraries_and_assets(version_id:&str)->Result<String,String>{
  let version:Value=serde_json::from_slice(&fs::read(&vjson).map_err(|_|"Instala primeiro o JSON da versão.")?).map_err(|e|e.to_string())?;
  let libs=version.get("libraries").and_then(Value::as_array).ok_or("Manifesto sem bibliotecas.")?;let mut count=0usize;
  let natives_dir=root.join("versions").join(version_id).join("natives");
+ fs::create_dir_all(&natives_dir).map_err(|e|format!("Não consegui criar a pasta natives: {e}"))?;
  for lib in libs{
   if !allowed(&lib["rules"]){continue}
   if let Some(artifact)=lib.pointer("/downloads/artifact"){
