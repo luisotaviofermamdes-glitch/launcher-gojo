@@ -5,7 +5,8 @@ Launcher para Windows em desenvolvimento, com interface própria em Rust/egui.
 ## Já implementado nesta versão
 - Escolha entre Java Edition e Bedrock Edition.
 - Abre o launcher Java oficial ou Minecraft for Windows se estiverem instalados e registados no menu Iniciar.
-- Perfil local com nickname e preferências guardadas em `%APPDATA%\\GojoLauncher\\settings.json`.
+- Perfis locais múltiplos: adicionar, selecionar e apagar nicknames guardados em `%APPDATA%\\GojoLauncher\\settings.json`.
+- Preferências guardadas localmente (versão Java escolhida e RAM desejada).
 - Escolha de versão preferida e memória desejada guardadas localmente.
 - Atalho para a página oficial de download do Minecraft.
 
