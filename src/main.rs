@@ -146,7 +146,7 @@ fn install_java_runtime() -> Result<String, String> {
 fn open_minecraft_store() -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd").args(["/C", "start", "", "ms-windows-store://pdp/?ProductId=9PGW18NPBZV5"])
+        Command::new("cmd").creation_flags(0x08000000).args(["/C", "start", "", "ms-windows-store://pdp/?ProductId=9PGW18NPBZV5"])
             .spawn().map_err(|e| e.to_string())?;
         Ok("A abrir a página oficial do Minecraft Launcher na Microsoft Store.".into())
     }
@@ -205,7 +205,7 @@ fn fetch_release_versions() -> Result<Vec<String>, String> {
 fn open_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd").args(["/C", "start", "", url]).spawn()
+        Command::new("cmd").creation_flags(0x08000000).args(["/C", "start", "", url]).spawn()
             .map(|_| ()).map_err(|e| format!("Não consegui abrir o navegador: {e}"))
     }
     #[cfg(not(target_os = "windows"))]
@@ -215,7 +215,7 @@ fn open_url(url: &str) -> Result<(), String> {
 fn open_official_download() -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd").args(["/C", "start", "", "https://www.minecraft.net/download"]).spawn()
+        Command::new("cmd").creation_flags(0x08000000).args(["/C", "start", "", "https://www.minecraft.net/download"]).spawn()
             .map(|_| ()).map_err(|e| e.to_string())
     }
     #[cfg(not(target_os = "windows"))]
