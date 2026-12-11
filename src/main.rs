@@ -93,6 +93,17 @@ fn check_java_launcher() -> bool {
 }
 
 
+
+fn fetch_release_versions() -> Result<Vec<String>, String> {
+    let response = reqwest::blocking::get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+        .map_err(|e| format!("Falha ao consultar os servidores oficiais: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("O servidor de versões respondeu: {}", response.status()));
+    }
+    let manifest: VersionManifest = response.json().map_err(|e| format!("Manifesto inválido: {e}"))?;
+    Ok(manifest.versions.into_iter().filter(|v| v.kind == "release").map(|v| v.id).take(100).collect())
+}
+
 fn open_url(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -113,12 +124,20 @@ fn open_official_download() -> Result<(), String> {
     { Err("Abre https://www.minecraft.net/download no navegador.".into()) }
 }
 
+
+#[derive(Deserialize)]
+struct VersionManifest { versions: Vec<VersionEntry> }
+#[derive(Deserialize)]
+struct VersionEntry { id: String, #[serde(rename = "type")] kind: String }
+
 struct GojoLauncher {
     settings: Settings,
     status: String,
+    available_versions: Vec<String>,
 }
+
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into() } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into(), "1.21.10".into(), "1.21.8".into(), "1.20.1".into()] } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -184,12 +203,18 @@ impl eframe::App for GojoLauncher {
                 }
                 if self.settings.edition == Edition::Java {
                     ui.add_space(8.0);
-                    ui.label("Versão preferida (guardada como configuração; ainda não instala a versão)");
+                    ui.label("Versão preferida (lista oficial de lançamentos Mojang)");
+                    if ui.button("Atualizar lista de versões").clicked() {
+                        match fetch_release_versions() {
+                            Ok(versions) => { self.available_versions = versions; self.status = "Lista oficial de versões atualizada.".into(); }
+                            Err(e) => self.status = e,
+                        }
+                    }
                     egui::ComboBox::from_id_salt("java_version")
                         .selected_text(&self.settings.java_version)
                         .show_ui(ui, |ui| {
-                            for v in ["1.21.11", "1.21.10", "1.21.8", "1.20.1", "1.19.4"] {
-                                ui.selectable_value(&mut self.settings.java_version, v.to_string(), v);
+                            for v in &self.available_versions {
+                                ui.selectable_value(&mut self.settings.java_version, v.clone(), v);
                             }
                         });
                     ui.add_space(8.0);
