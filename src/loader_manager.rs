@@ -90,8 +90,11 @@ pub fn install(loader: &str, minecraft_version: &str) -> Result<String, String> 
                 .map_err(|e| format!("Não consegui consultar NeoForge: {e}"))?
                 .text().map_err(|e| e.to_string())?;
             let prefix = format!("{neo_mc}.");
-            let version = metadata.split("<version>").skip(1).filter_map(|s| s.split("</version>").next())
-                .filter(|v| v.starts_with(&prefix)).next_back()
+            let version = metadata.split("<version>").skip(1)
+                .filter_map(|s| s.split("</version>").next())
+                .filter(|v| v.starts_with(&prefix))
+                .collect::<Vec<_>>()
+                .pop()
                 .ok_or("Não encontrei uma versão NeoForge compatível com este Minecraft.")?;
             let filename = format!("neoforge-{version}-installer.jar");
             (format!("https://maven.neoforged.net/releases/net/neoforged/neoforge/{version}/{filename}"),
