@@ -447,7 +447,7 @@ impl eframe::App for GojoLauncher {
                     egui::ComboBox::from_id_salt("gojo_java_major")
                         .selected_text(format!("Java {}", self.selected_java_major))
                         .show_ui(ui, |ui| {
-                            for major in 8..=26 {
+                            for major in 8..=27 {
                                 ui.selectable_value(&mut self.selected_java_major, major, format!("Java {major}"));
                             }
                         });
