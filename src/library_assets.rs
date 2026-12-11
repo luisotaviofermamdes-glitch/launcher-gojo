@@ -17,8 +17,14 @@ fn download(c:&Client,url:&str,path:&Path,expected:Option<&str>)->Result<(),Stri
 fn safe_rel(s:&str)->Result<PathBuf,String>{let p=Path::new(s);if p.components().any(|c|!matches!(c,Component::Normal(_))){return Err("Caminho inseguro no manifesto.".into())}Ok(p.to_path_buf())}
 fn allowed(rule:&Value)->bool{
  let rules=match rule.as_array(){Some(v)=>v,None=>return true};let mut allow=false;
- for r in rules{let action=r.get("action").and_then(Value::as_str).unwrap_or("disallow");let os=r.get("os");let name=os.and_then(|v|v.get("name")).and_then(Value::as_str);let arch=os.and_then(|v|v.get("arch")).and_then(Value::as_str);
- let matches=name.map(|n|n=="windows").unwrap_or(true)&&arch.map(|a|a=="x86_64").unwrap_or(true);if matches{allow=action=="allow";}}
+ for r in rules{
+  let action=r.get("action").and_then(Value::as_str).unwrap_or("disallow");
+  let os=r.get("os");let name=os.and_then(|v|v.get("name")).and_then(Value::as_str);let arch=os.and_then(|v|v.get("arch")).and_then(Value::as_str);
+  let requires_unsupported_feature=r.get("features").and_then(Value::as_object)
+   .map(|features|features.values().any(|v|v.as_bool()==Some(true))).unwrap_or(false);
+  let matches=!requires_unsupported_feature&&name.map(|n|n=="windows").unwrap_or(true)&&arch.map(|a|a=="x86_64").unwrap_or(true);
+  if matches{allow=action=="allow";}
+ }
  allow
 }
 fn extract_natives(jar:&Path,dest:&Path)->Result<(),String>{
