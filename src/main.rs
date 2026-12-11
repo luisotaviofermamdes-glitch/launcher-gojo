@@ -531,7 +531,7 @@ impl eframe::App for GojoLauncher {
                                 Ok(()) => {
                                     let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
                                     let mut bytes = [0u8; 16];
-                                    for (i, chunk) in digest.as_bytes().as_chunks::<2>().0.iter() {
+                                    for (i, chunk) in digest.as_bytes().as_chunks::<2>().0.iter().enumerate() {
                                         bytes[i] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap_or("00"), 16).unwrap_or(0);
                                     }
                                     bytes[6] = (bytes[6] & 0x0f) | 0x30;
