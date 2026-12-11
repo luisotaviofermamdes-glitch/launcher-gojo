@@ -102,6 +102,51 @@ exit 2
 }
 
 
+
+fn detect_java() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let output = Command::new("cmd").args(["/C", "where java"]).output()
+            .map_err(|e| format!("Não consegui verificar o Java: {e}"))?;
+        if !output.status.success() { return Err("Java não encontrado. Instala o Java 21 e tenta novamente.".into()); }
+        let path = String::from_utf8_lossy(&output.stdout).lines().next().unwrap_or("").trim().to_string();
+        let version = Command::new("java").arg("-version").output()
+            .map_err(|e| format!("Java encontrado, mas não iniciou: {e}"))?;
+        let details = String::from_utf8_lossy(&version.stderr);
+        let first = details.lines().next().unwrap_or("Java instalado");
+        Ok(format!("{first} — {path}"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    { Err("A deteção automática está disponível apenas no Windows.".into()) }
+}
+
+fn install_java_runtime() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let winget = Command::new("winget").args(["--version"]).output()
+            .map_err(|_| "O winget não está disponível. Atualiza o Instalador de Aplicações na Microsoft Store.".to_string())?;
+        if !winget.status.success() { return Err("O winget não está disponível neste Windows.".into()); }
+        Command::new("winget")
+            .args(["install", "--id", "EclipseAdoptium.Temurin.21.JRE", "--exact", "--scope", "user", "--accept-package-agreements", "--accept-source-agreements"])
+            .spawn()
+            .map_err(|e| format!("Não consegui iniciar a instalação do Java 21: {e}"))?;
+        Ok("Instalador do Java 21 iniciado. Aguarda a conclusão e reinicia o Gojo Launcher.".into())
+    }
+    #[cfg(not(target_os = "windows"))]
+    { Err("A instalação automática está disponível apenas no Windows.".into()) }
+}
+
+fn open_minecraft_store() -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd").args(["/C", "start", "", "ms-windows-store://pdp/?ProductId=9PGW18NPBZV5"])
+            .spawn().map_err(|e| e.to_string())?;
+        Ok("A abrir a página oficial do Minecraft Launcher na Microsoft Store.".into())
+    }
+    #[cfg(not(target_os = "windows"))]
+    { Err("Abre a Microsoft Store no Windows para instalar o Minecraft Launcher.".into()) }
+}
+
 fn minecraft_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join(".minecraft"))
 }
@@ -286,6 +331,32 @@ impl eframe::App for GojoLauncher {
                 }
             });
             ui.add_space(12.0);
+            ui.collapsing("Instalação e diagnóstico (Java)", |ui| {
+                ui.label("O Gojo precisa do Minecraft Launcher oficial e de um Java compatível.");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Verificar Java instalado").clicked() {
+                        self.status = match detect_java() { Ok(v) => format!("Java OK: {v}"), Err(e) => e };
+                    }
+                    if ui.button("Instalar Java 21 (Temurin)").clicked() {
+                        self.status = match install_java_runtime() { Ok(v) => v, Err(e) => e };
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Instalar Minecraft Launcher").clicked() {
+                        self.status = match open_minecraft_store() { Ok(v) => v, Err(e) => e };
+                    }
+                    if ui.button("Abrir página oficial").clicked() {
+                        self.status = match open_url("https://www.minecraft.net/download") { Ok(()) => "A abrir o download oficial.".into(), Err(e) => e };
+                    }
+                });
+                if ui.button("Abrir gestão de conta Microsoft/Minecraft").clicked() {
+                    self.status = match open_url("https://www.minecraft.net/msaprofile") {
+                        Ok(()) => "A abrir a gestão oficial da conta. O login é feito pela Microsoft.".into(),
+                        Err(e) => e,
+                    };
+                }
+                ui.label("As contas Microsoft são autenticadas no serviço oficial. O Gojo não guarda palavras-passe nem cria contas offline.");
+            });
             ui.collapsing("Ferramentas e pastas do Minecraft Java", |ui| {
                 ui.label(if check_java_launcher() { "Launcher Java encontrado no menu Iniciar." } else { "Launcher Java não encontrado no menu Iniciar." });
                 if ui.button("Abrir pasta .minecraft").clicked() {
@@ -342,7 +413,7 @@ impl eframe::App for GojoLauncher {
             ui.label(egui::RichText::new(&self.status).color(egui::Color32::LIGHT_BLUE));
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
-                ui.label("Gojo Launcher 0.5 • Deteção melhorada do Minecraft");
+                ui.label("Gojo Launcher 0.6 • Instalação e diagnóstico Java");
                 ui.label("Nota: perfil local não substitui autenticação Microsoft nem permite entrar em servidores premium.");
             });
         });
