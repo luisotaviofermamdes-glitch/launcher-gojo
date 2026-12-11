@@ -246,28 +246,50 @@ impl eframe::App for GojoLauncher {
         style.visuals = egui::Visuals::dark();
         style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(65, 92, 170);
         style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(48, 62, 100);
-        style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(35, 40, 55);
-        style.visuals.panel_fill = egui::Color32::from_rgb(17, 20, 29);
-        style.visuals.window_fill = egui::Color32::from_rgb(22, 26, 38);
-        style.spacing.item_spacing = egui::vec2(10.0, 9.0);
-        style.spacing.button_padding = egui::vec2(12.0, 8.0);
+        style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(35, 42, 59);
+        style.visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(25, 30, 43);
+        style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(9);
+        style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(9);
+        style.visuals.widgets.active.corner_radius = egui::CornerRadius::same(9);
+        style.visuals.panel_fill = egui::Color32::from_rgb(12, 15, 24);
+        style.visuals.window_fill = egui::Color32::from_rgb(18, 23, 35);
+        style.spacing.item_spacing = egui::vec2(12.0, 11.0);
+        style.spacing.button_padding = egui::vec2(15.0, 11.0);
+        style.spacing.interact_size.y = 38.0;
         style.visuals.selection.bg_fill = egui::Color32::from_rgb(65, 92, 170);
         ctx.set_style(style);
 
         egui::CentralPanel::default().show(ctx, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(16.0);
-                ui.heading(egui::RichText::new("GOJO LAUNCHER").size(32.0).strong().color(egui::Color32::from_rgb(145, 170, 255)));
-                ui.label("O teu Minecraft, do teu jeito");
-                ui.add_space(16.0);
-            });
-            ui.horizontal(|ui| {
-                if ui.selectable_label(self.settings.edition == Edition::Java, "☕  JAVA EDITION").clicked() {
+            ui.add_space(10.0);
+            egui::Frame::new()
+                .fill(egui::Color32::from_rgb(24, 31, 49))
+                .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(62, 79, 119)))
+                .corner_radius(egui::CornerRadius::same(16))
+                .inner_margin(egui::Margin::same(20))
+                .show(ui, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.heading(egui::RichText::new("GOJO").size(38.0).strong().color(egui::Color32::from_rgb(153, 177, 255)));
+                        ui.label(egui::RichText::new("MINECRAFT LAUNCHER").size(13.0).strong().color(egui::Color32::from_rgb(180, 192, 220)));
+                        ui.label(egui::RichText::new("O teu jogo. As tuas versões. O teu perfil.").color(egui::Color32::LIGHT_GRAY));
+                    });
+                });
+            ui.add_space(14.0);
+            ui.columns(2, |columns| {
+                let java_selected = self.settings.edition == Edition::Java;
+                if columns[0].add_sized(
+                    [columns[0].available_width(), 44.0],
+                    egui::Button::new(egui::RichText::new("☕  JAVA EDITION").strong())
+                        .fill(if java_selected { egui::Color32::from_rgb(63, 88, 153) } else { egui::Color32::from_rgb(30, 36, 51) })
+                ).clicked() {
                     self.settings.edition = Edition::Java;
                     self.status.clear();
                 }
-                if ui.selectable_label(self.settings.edition == Edition::Bedrock, "🟩  BEDROCK EDITION").clicked() {
+                if columns[1].add_sized(
+                    [columns[1].available_width(), 44.0],
+                    egui::Button::new(egui::RichText::new("🟩  BEDROCK EDITION").strong())
+                        .fill(if !java_selected { egui::Color32::from_rgb(63, 125, 91) } else { egui::Color32::from_rgb(30, 36, 51) })
+                ).clicked() {
                     self.settings.edition = Edition::Bedrock;
                     self.status.clear();
                 }
@@ -430,7 +452,11 @@ impl eframe::App for GojoLauncher {
                 });
             });
             ui.add_space(8.0);
-            if ui.button(egui::RichText::new("▶  JOGAR").size(20.0).strong()).clicked() {
+            if ui.add_sized(
+                [ui.available_width(), 54.0],
+                egui::Button::new(egui::RichText::new("▶  JOGAR").size(21.0).strong())
+                    .fill(egui::Color32::from_rgb(67, 94, 164))
+            ).clicked() {
                 let saved = save_settings(&self.settings);
                 self.status = match saved {
                     Err(e) => format!("Não consegui guardar as definições: {e}"),
@@ -460,10 +486,14 @@ impl eframe::App for GojoLauncher {
                 };
             }
             ui.add_space(10.0);
-            ui.group(|ui| {
-                ui.label(egui::RichText::new("ESTADO DO GOJO").strong().color(egui::Color32::from_rgb(145, 170, 255)));
-                ui.label(egui::RichText::new(&self.status).color(egui::Color32::LIGHT_BLUE));
-            });
+            egui::Frame::new()
+                .fill(egui::Color32::from_rgb(24, 29, 42))
+                .corner_radius(egui::CornerRadius::same(12))
+                .inner_margin(egui::Margin::same(14))
+                .show(ui, |ui| {
+                    ui.label(egui::RichText::new("ESTADO").strong().color(egui::Color32::from_rgb(145, 170, 255)));
+                    ui.label(egui::RichText::new(&self.status).color(egui::Color32::from_rgb(210, 218, 235)));
+                });
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
                 ui.label("Gojo Launcher 0.6 • Instalação e diagnóstico Java");
