@@ -654,7 +654,8 @@ impl eframe::App for GojoLauncher {
                     }
                 });
                 if self.mod_busy { ui.label("A processar pedido..."); }
-                for hit in self.mod_results.iter().take(20) {
+                let mod_results = self.mod_results.clone();
+                for hit in mod_results.iter().take(20) {
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
