@@ -25,10 +25,12 @@ struct Settings {
     nickname: String,
     java_version: String,
     ram_gb: u32,
+    #[serde(default)]
+    profiles: Vec<String>,
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { edition: Edition::Java, nickname: String::new(), java_version: "1.21.11".into(), ram_gb: 2 }
+        Self { edition: Edition::Java, nickname: String::new(), java_version: "1.21.11".into(), ram_gb: 2, profiles: Vec::new() }
     }
 }
 
@@ -140,7 +142,35 @@ impl eframe::App for GojoLauncher {
                 ui.horizontal(|ui| {
                     ui.label("Nickname:");
                     ui.text_edit_singleline(&mut self.settings.nickname);
+                    if ui.button("Guardar perfil").clicked() {
+                        let name = self.settings.nickname.trim().to_string();
+                        if !name.is_empty() && !self.settings.profiles.iter().any(|p| p.eq_ignore_ascii_case(&name)) {
+                            self.settings.profiles.push(name);
+                            self.status = "Perfil local adicionado.".into();
+                        } else if name.is_empty() {
+                            self.status = "Escreve um nickname antes de guardar.".into();
+                        } else {
+                            self.status = "Esse perfil já existe.".into();
+                        }
+                    }
                 });
+                if !self.settings.profiles.is_empty() {
+                    let mut selected = self.settings.profiles.iter().position(|p| p == &self.settings.nickname).unwrap_or(0);
+                    egui::ComboBox::from_id_salt("saved_profiles")
+                        .selected_text(format!("Perfis guardados: {}", self.settings.profiles.get(selected).cloned().unwrap_or_default()))
+                        .show_ui(ui, |ui| {
+                            for (i, profile) in self.settings.profiles.iter().enumerate() {
+                                ui.selectable_value(&mut selected, i, profile);
+                            }
+                        });
+                    if let Some(profile) = self.settings.profiles.get(selected) {
+                        self.settings.nickname = profile.clone();
+                    }
+                    if ui.button("Apagar perfil selecionado").clicked() && selected < self.settings.profiles.len() {
+                        self.settings.profiles.remove(selected);
+                        self.status = "Perfil removido da lista local.".into();
+                    }
+                }
                 if self.settings.edition == Edition::Java {
                     ui.add_space(8.0);
                     ui.label("Versão preferida (guardada como configuração; ainda não instala a versão)");
@@ -209,7 +239,7 @@ impl eframe::App for GojoLauncher {
             ui.label(egui::RichText::new(&self.status).color(egui::Color32::LIGHT_BLUE));
             ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                 ui.separator();
-                ui.label("Gojo Launcher 0.2 • Perfis locais e preferências guardadas");
+                ui.label("Gojo Launcher 0.3 • Perfis locais e preferências guardadas");
                 ui.label("Nota: perfil local não substitui autenticação Microsoft nem permite entrar em servidores premium.");
             });
         });
