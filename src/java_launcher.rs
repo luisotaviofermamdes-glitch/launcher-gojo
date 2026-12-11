@@ -46,9 +46,13 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
  }}
  classpath.push(version_dir.join(format!("{version_id}.jar")));
  let classpath=classpath.iter().map(|p|p.to_string_lossy().to_string()).collect::<Vec<_>>().join(";");
+ // Versões antigas podem não declarar assetIndex; nesses casos não bloqueamos
+ // o arranque por exigir um ficheiro que o manifesto nunca forneceu.
  let assets_id=meta["assetIndex"]["id"].as_str().unwrap_or(version_id);
  let asset_index=root.join("assets").join("indexes").join(format!("{assets_id}.json"));
- if !asset_index.exists(){return Err("Índice de assets não instalado.".into())}
+ if meta.get("assetIndex").is_some() && !asset_index.exists(){
+  return Err("Índice de assets em falta. Carrega em INSTALAR VERSÃO JAVA COMPLETA.".into())
+ }
  let values=vec![
   ("${auth_player_name}",auth.username.clone()),("${auth_uuid}",auth.uuid.clone()),
   ("${auth_access_token}",auth.access_token.clone()),("${auth_session}",auth.access_token.clone()),
