@@ -106,9 +106,6 @@ fn save_settings(s: &Settings) -> Result<(), String> {
 fn launch_edition(edition: Edition) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        // O nome da aplicação pode variar entre a versão da Microsoft Store
-        // e a versão clássica. Primeiro tentamos os executáveis conhecidos;
-        // depois procuramos o atalho registado no menu Iniciar.
         let script = match edition {
             Edition::Java => r#"
 $paths = @(
@@ -124,13 +121,12 @@ $a = Get-StartApps | Where-Object {
   $_.AppID -match 'MinecraftLauncher|4297127D64EC6'
 } | Select-Object -First 1
 if ($a -and $a.AppID) {
-  Start-Process ("shell:AppsFolder\" + $a.AppID)
+  Start-Process -FilePath ("shell:AppsFolder\" + $a.AppID)
   exit 0
 }
 exit 2
 "#,
             Edition::Bedrock => r#"
-# Confirmar o pacote Bedrock da Microsoft Store; não confundir com o Launcher Java.
 $pkg = Get-AppxPackage -Name 'Microsoft.MinecraftUWP' | Select-Object -First 1
 if ($pkg) {
   $app = Get-StartApps | Where-Object {
@@ -138,14 +134,22 @@ if ($pkg) {
     $_.AppID -like ($pkg.PackageFamilyName + '!App')
   } | Select-Object -First 1
   if ($app -and $app.AppID) {
-    Start-Process ("shell:AppsFolder\" + $app.AppID)
+    Start-Process -FilePath ("shell:AppsFolder\" + $app.AppID)
     exit 0
   }
-  Start-Process ("shell:AppsFolder\" + $pkg.PackageFamilyName + '!App')
+  Start-Process -FilePath ("shell:AppsFolder\" + $pkg.PackageFamilyName + '!App')
   exit 0
 }
 $a = Get-StartApps | Where-Object {
-  $_.Name -match '^Minecraft( for Windows)?,
+  $_.Name -match '^Minecraft( for Windows)?$' -and
+  $_.AppID -match 'MinecraftUWP|MinecraftWindows'
+} | Select-Object -First 1
+if ($a -and $a.AppID) {
+  Start-Process -FilePath ("shell:AppsFolder\" + $a.AppID)
+  exit 0
+}
+exit 2
+"#,
         };
         let output = Command::new("powershell.exe")
             .creation_flags(0x08000000)
@@ -155,14 +159,15 @@ $a = Get-StartApps | Where-Object {
         if output.status.success() {
             Ok(format!("A abrir {}...", edition.label()))
         } else {
-            Err(format!("{} não foi encontrada. Confirma se está instalada e inicia-a uma vez pelo menu Iniciar.", edition.label()))
+            Err(format!("{} não foi encontrada. Confirma se está instalada pela Microsoft Store/Xbox.", edition.label()))
         }
     }
     #[cfg(not(target_os = "windows"))]
-    { let _ = edition; Err("A abertura automática está disponível apenas no Windows.".into()) }
+    {
+        let _ = edition;
+        Err("A abertura automática está disponível apenas no Windows.".into())
+    }
 }
-
-
 
 fn detect_java() -> Result<String, String> {
     #[cfg(target_os = "windows")]
