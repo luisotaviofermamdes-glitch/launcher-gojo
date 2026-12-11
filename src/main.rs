@@ -7,7 +7,7 @@ pub mod java_launcher;
 pub mod installer;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, process::Command};
+use std::{fs, path::PathBuf, process::Command, sync::mpsc::{self, Receiver}};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -234,14 +234,34 @@ struct GojoLauncher {
     settings: Settings,
     status: String,
     available_versions: Vec<String>,
+    launch_receiver: Option<Receiver<Result<String, String>>>,
+    launching: bool,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()] } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false } }
 }
 
 impl eframe::App for GojoLauncher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(receiver) = &self.launch_receiver {
+            match receiver.try_recv() {
+                Ok(result) => {
+                    self.status = match result {
+                        Ok(message) => message,
+                        Err(error) => format!("Não foi possível iniciar o jogo: {error}"),
+                    };
+                    self.launching = false;
+                    self.launch_receiver = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.status = "O processo de preparação do Minecraft terminou inesperadamente.".into();
+                    self.launching = false;
+                    self.launch_receiver = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
         let mut style = (*ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
         style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(107, 75, 255);
@@ -489,38 +509,53 @@ impl eframe::App for GojoLauncher {
                 });
             });
             ui.add_space(8.0);
-            if ui.add_sized(
-                [ui.available_width(), 54.0],
-                egui::Button::new(egui::RichText::new("▶  JOGAR").size(21.0).strong())
+            let play_label = if self.launching { "A PREPARAR O MINECRAFT..." } else { "▶  JOGAR" };
+            if ui.add_enabled(
+                !self.launching,
+                egui::Button::new(egui::RichText::new(play_label).size(21.0).strong())
                     .fill(egui::Color32::from_rgb(67, 94, 164))
+                    .min_size(egui::vec2(ui.available_width(), 54.0))
             ).clicked() {
-                let saved = save_settings(&self.settings);
-                self.status = match saved {
-                    Err(e) => format!("Não consegui guardar as definições: {e}"),
-                    Ok(()) => match self.settings.edition {
-                        Edition::Bedrock => match launch_edition(Edition::Bedrock) { Ok(m) => m, Err(e) => e },
-                        Edition::Java => {
-                            let username = self.settings.nickname.trim().to_string();
-                            if username.len() < 3 || username.len() > 16
-                                || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-                            {
-                                "Escreve um nickname válido (3 a 16 letras, números ou _).".into()
-                            } else {
-                                let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
-                                let uuid = format!("{}-{}-{}-{}-{}", &digest[0..8], &digest[8..12], &digest[12..16], &digest[16..20], &digest[20..32]);
-                                let player = crate::java_launcher::PlayerAuth {
-                                    username,
-                                    uuid,
-                                    access_token: "0".into(),
-                                };
-                                match crate::java_launcher::launch_java(&self.settings.java_version, &player, self.settings.ram_gb) {
-                                    Ok(_) => format!("Minecraft Java {} iniciado em modo offline.", self.settings.java_version),
-                                    Err(e) => format!("Não foi possível iniciar o jogo: {e}"),
+                match self.settings.edition {
+                    Edition::Bedrock => {
+                        self.status = match launch_edition(Edition::Bedrock) { Ok(m) => m, Err(e) => e };
+                    }
+                    Edition::Java => {
+                        let username = self.settings.nickname.trim().to_string();
+                        if username.len() < 3 || username.len() > 16
+                            || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        {
+                            self.status = "Escreve um nickname válido (3 a 16 letras, números ou _).".into();
+                        } else {
+                            match save_settings(&self.settings) {
+                                Err(error) => self.status = format!("Não consegui guardar as definições: {error}"),
+                                Ok(()) => {
+                                    let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
+                                    let mut bytes = [0u8; 16];
+                                    for (i, chunk) in digest.as_bytes().chunks_exact(2).enumerate() {
+                                        bytes[i] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap_or("00"), 16).unwrap_or(0);
+                                    }
+                                    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+                                    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                                    let hex = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                                    let uuid = format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]);
+                                    let player = crate::java_launcher::PlayerAuth { username, uuid, access_token: "0".into() };
+                                    let version = self.settings.java_version.clone();
+                                    let ram = self.settings.ram_gb;
+                                    let (sender, receiver) = mpsc::channel();
+                                    self.launch_receiver = Some(receiver);
+                                    self.launching = true;
+                                    self.status = format!("A preparar Minecraft {version}. A transferir/verificar ficheiros; isto pode demorar na primeira vez...");
+                                    std::thread::spawn(move || {
+                                        let result = crate::java_launcher::launch_java(&version, &player, ram)
+                                            .map(|_| format!("Minecraft Java {version} iniciado em modo offline. Registo: %APPDATA%\\GojoLauncher\\logs\\latest.log"));
+                                        let _ = sender.send(result);
+                                    });
                                 }
                             }
                         }
-                    },
-                };
+                    }
+                }
             }
             ui.add_space(10.0);
             egui::Frame::new()
