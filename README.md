@@ -42,13 +42,10 @@ Não descarregues DLLs individuais de sites de terceiros.
 Este projeto ainda não implementa autenticação Microsoft, instalação autónoma de versões Java, download de bibliotecas/assets nem lançamento direto de uma versão Java. O botão **Jogar** abre a aplicação oficial instalada. Um nickname local não substitui uma conta Microsoft válida.
 
 
-## Versão Android (em desenvolvimento)
+## Versão Android (Minecraft Java)
 
-O projeto Android fica em `android/` e usa Kotlin + Jetpack Compose. Para compilar localmente, instala Android Studio e executa:
+A versão Android do Gojo está a ser reconstruída sobre o motor de execução Android do [Amethyst](https://github.com/AngelAuraMC/Amethyst-Android), sucessor do PojavLauncher. Este motor inclui JVMs Android, renderização e controlos móveis para executar Minecraft: Java Edition diretamente no telemóvel. O projeto Amethyst é licenciado sob LGPL-3.0; os respetivos créditos e licenças de terceiros devem ser preservados.
 
-```bash
-cd android
-gradle :app:assembleDebug
-```
+A compilação Android com o motor Java é feita pelo workflow **Build Gojo Android Java** em GitHub Actions. Abre o separador Actions, seleciona a compilação mais recente concluída com sucesso e descarrega o artefacto `Gojo-Android-Java`.
 
-O APK de pré-visualização permite abrir o PojavLauncher (para Minecraft Java, se estiver instalado) e Minecraft Bedrock (se estiver instalado), além de abrir o catálogo Modrinth no navegador. A integração nativa para instalar versões, loaders e iniciar Java sem uma aplicação externa ainda não está implementada.
+Nota: esta integração está em fase de construção e precisa de testes em dispositivos Android reais. O jogo continua a exigir uma conta Microsoft com Minecraft Java comprado. O desempenho e a compatibilidade dependem do processador, GPU, RAM e versão Android do telemóvel.
