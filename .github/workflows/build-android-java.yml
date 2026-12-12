@@ -1,0 +1,82 @@
+name: Build Gojo Android Java
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-android-java.yml"
+      - "android/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Gojo
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Checkout Amethyst Android Java engine
+        run: |
+          git clone --recursive --depth 1 --branch v3_openjdk https://github.com/AngelAuraMC/Amethyst-Android.git amethyst
+
+      - name: Download Android Java runtime
+        uses: dawidd6/action-download-artifact@v9
+        with:
+          workflow: build.yml
+          path: amethyst/app_pojavlauncher/src/main/assets/components/jre
+          workflow_conclusion: completed
+          repo: AngelAuraMC/angelauramc-openjdk-build
+          branch: buildjre8
+          name: jre8-pojav
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
+          gradle-version: "9.6.1"
+
+      - name: Rebrand application as Gojo
+        working-directory: amethyst
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app_pojavlauncher/build.gradle")
+          s = p.read_text()
+          s = s.replace('applicationId "org.angelauramc.amethyst"', 'applicationId "com.gojo.launcher"')
+          s = s.replace('"Amethyst (Debug)"', '"Gojo"')
+          s = s.replace("'org.angelauramc.amethyst.debug'", "'com.gojo.launcher.debug'")
+          s = s.replace("'org.angelauramc.amethyst.scoped.gamefolder.debug'", "'com.gojo.launcher.scoped.gamefolder.debug'")
+          s = s.replace("'org.angelauramc.amethyst.scoped.controlfolder.debug'", "'com.gojo.launcher.scoped.controlfolder.debug'")
+          p.write_text(s)
+          PY
+
+      - name: Generate language list
+        working-directory: amethyst
+        run: |
+          chmod +x scripts/languagelist_updater.sh
+          ./scripts/languagelist_updater.sh
+
+      - name: Build Gojo Android APK
+        working-directory: amethyst
+        run: gradle --no-daemon :app_pojavlauncher:assembleDebug
+
+      - name: Prepare APK
+        run: |
+          mkdir -p out
+          cp amethyst/app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk out/Gojo-Android-Java-debug.apk
+          sha256sum out/Gojo-Android-Java-debug.apk > out/Gojo-Android-Java-debug.sha256
+
+      - name: Upload Gojo Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gojo-Android-Java
+          path: out/*
+          if-no-files-found: error
