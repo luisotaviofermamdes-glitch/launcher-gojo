@@ -40,3 +40,15 @@ Não descarregues DLLs individuais de sites de terceiros.
 ## Limitações atuais
 
 Este projeto ainda não implementa autenticação Microsoft, instalação autónoma de versões Java, download de bibliotecas/assets nem lançamento direto de uma versão Java. O botão **Jogar** abre a aplicação oficial instalada. Um nickname local não substitui uma conta Microsoft válida.
+
+
+## Versão Android (em desenvolvimento)
+
+O projeto Android fica em `android/` e usa Kotlin + Jetpack Compose. Para compilar localmente, instala Android Studio e executa:
+
+```bash
+cd android
+gradle :app:assembleDebug
+```
+
+O APK de pré-visualização permite abrir o PojavLauncher (para Minecraft Java, se estiver instalado) e Minecraft Bedrock (se estiver instalado), além de abrir o catálogo Modrinth no navegador. A integração nativa para instalar versões, loaders e iniciar Java sem uma aplicação externa ainda não está implementada.
