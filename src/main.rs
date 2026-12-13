@@ -844,16 +844,10 @@ impl eframe::App for GojoLauncher {
                             match save_settings(&self.settings) {
                                 Err(error) => self.status = format!("Não consegui guardar as definições: {error}"),
                                 Ok(()) => {
-                                    let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
-                                    let mut bytes = [0u8; 16];
-                                    for (i, chunk) in digest.as_bytes().as_chunks::<2>().0.iter().enumerate() {
-                                        bytes[i] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap_or("00"), 16).unwrap_or(0);
-                                    }
-                                    bytes[6] = (bytes[6] & 0x0f) | 0x30;
-                                    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-                                    let hex = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-                                    let uuid = format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]);
-                                    let player = crate::java_launcher::PlayerAuth { username, uuid, access_token: "0".into() };
+                                    let player = match crate::java_launcher::create_offline_player(&username) {
+                                        Ok(player) => player,
+                                        Err(error) => { self.status = error; return; }
+                                    };
                                     let version = self.settings.java_version.clone();
                                     let ram = self.settings.ram_gb;
                                     let (sender, receiver) = mpsc::channel();
@@ -1068,16 +1062,10 @@ impl eframe::App for GojoLauncher {
                     } else if let Err(error) = save_settings(&self.settings) {
                         self.status = format!("Não consegui guardar as definições: {error}");
                     } else {
-                        let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
-                        let mut bytes = [0u8; 16];
-                        for (i, chunk) in digest.as_bytes().as_chunks::<2>().0.iter().enumerate() {
-                            bytes[i] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap_or("00"), 16).unwrap_or(0);
-                        }
-                        bytes[6] = (bytes[6] & 0x0f) | 0x30;
-                        bytes[8] = (bytes[8] & 0x3f) | 0x80;
-                        let hex = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-                        let uuid = format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]);
-                        let player = crate::java_launcher::PlayerAuth { username, uuid, access_token: "0".into() };
+                        let player = match crate::java_launcher::create_offline_player(&username) {
+                            Ok(player) => player,
+                            Err(error) => { self.status = error; return; }
+                        };
                         let profile = self.selected_mod_profile.clone();
                         let ram = self.settings.ram_gb;
                         let (sender, receiver) = mpsc::channel();
