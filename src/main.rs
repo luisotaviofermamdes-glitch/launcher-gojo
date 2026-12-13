@@ -702,6 +702,7 @@ impl eframe::App for GojoLauncher {
             ui.horizontal(|ui| {
                 if ui.selectable_label(self.active_tab == "home", "⌂ Início").clicked() { self.active_tab = "home".into(); }
                 if ui.selectable_label(self.active_tab == "mods", "▦ Mods").clicked() { self.active_tab = "mods".into(); }
+                if ui.selectable_label(self.active_tab == "clients", "🌐 Clientes").clicked() { self.active_tab = "clients".into(); }
             });
             ui.separator();
             if self.active_tab == "home" {
@@ -970,6 +971,47 @@ impl eframe::App for GojoLauncher {
                 }
             });
             ui.add_space(10.0);
+            } else if self.active_tab == "clients" {
+                ui.add_space(12.0);
+                ui.heading("CATÁLOGO DE CLIENTES E LAUNCHERS");
+                ui.label("Escolhe um cliente para Minecraft Java. O botão abre o site oficial para descarregar o instalador seguro.");
+                ui.label(egui::RichText::new("Nota: estes programas são independentes; o Gojo não os instala nem os executa automaticamente.").small().color(egui::Color32::from_rgb(180, 170, 205)));
+                ui.add_space(8.0);
+                let clients: [(&str, &str, &str, &str); 12] = [
+                    ("Lunar Client", "Cliente PvP com mods integrados e opções de desempenho.", "https://www.lunarclient.com/download", "CLIENTE"),
+                    ("Badlion Client", "Cliente com mods, HUD e ferramentas para PvP.", "https://www.badlion.net/minecraft-client", "CLIENTE"),
+                    ("Feather Client", "Cliente personalizável com mods e funcionalidades sociais.", "https://feathermc.com/", "CLIENTE"),
+                    ("Laby Client", "Antigo LabyMod; muitos mods integrados e suporte a Fabric.", "https://laby.net/client", "CLIENTE"),
+                    ("Prism Launcher", "Launcher open-source para instâncias, mods e modpacks.", "https://prismlauncher.org/download/", "LAUNCHER"),
+                    ("Modrinth App", "Launcher para instalar mods e modpacks do Modrinth.", "https://modrinth.com/app", "LAUNCHER"),
+                    ("CurseForge", "Launcher para modpacks e mods do CurseForge.", "https://www.curseforge.com/download/app", "LAUNCHER"),
+                    ("ATLauncher", "Launcher com catálogo de modpacks e várias plataformas.", "https://atlauncher.com/downloads", "LAUNCHER"),
+                    ("GDLauncher", "Launcher para gerir instâncias e modpacks.", "https://gdlauncher.com/", "LAUNCHER"),
+                    ("SKlauncher", "Launcher alternativo para gerir versões e perfis.", "https://skmedix.pl/", "LAUNCHER"),
+                    ("MultiMC", "Launcher open-source para várias instâncias separadas.", "https://multimc.org/", "LAUNCHER"),
+                    ("FTB App", "Launcher oficial da equipa Feed The Beast para modpacks.", "https://www.feed-the-beast.com/ftb-app", "LAUNCHER"),
+                ];
+                egui::Grid::new("gojo_clients_grid").num_columns(2).spacing([12.0, 12.0]).show(ui, |ui| {
+                    for (index, (name, description, url, kind)) in clients.iter().enumerate() {
+                        ui.group(|ui| {
+                            ui.set_min_width(260.0);
+                            ui.horizontal(|ui| {
+                                ui.strong(*name);
+                                ui.label(egui::RichText::new(*kind).small().color(egui::Color32::from_rgb(169, 153, 255)));
+                            });
+                            ui.label(*description);
+                            if ui.button(format!("⬇ Descarregar {}", name)).clicked() {
+                                self.status = match open_url(url) {
+                                    Ok(()) => format!("A abrir o site oficial de {name} para descarregar."),
+                                    Err(error) => error,
+                                };
+                            }
+                        });
+                        if index % 2 == 1 { ui.end_row(); }
+                    }
+                });
+                ui.add_space(10.0);
+                ui.label("Descarrega sempre a partir do site oficial. Alguns clientes podem exigir uma conta Minecraft Java comprada e autenticação Microsoft.");
             } else {
             ui.group(|ui| {
                 ui.heading("JOGAR COM MODS");
