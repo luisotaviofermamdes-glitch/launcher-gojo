@@ -557,6 +557,8 @@ impl Default for GojoLauncher {
 
 impl eframe::App for GojoLauncher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Limita a interface a 240 FPS sem depender do VSync do monitor.
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(1.0 / 240.0));
         let java_install_result = self.java_install_receiver.as_ref().map(|receiver| receiver.try_recv());
         match java_install_result {
             Some(Ok(result)) => {
@@ -1235,6 +1237,8 @@ impl eframe::App for GojoLauncher {
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
+        // Desativa o VSync, que costuma prender a interface a 60 Hz.
+        vsync: false,
         viewport: egui::ViewportBuilder::default().with_inner_size([900.0, 700.0]).with_min_inner_size([680.0, 520.0]),
         ..Default::default()
     };
