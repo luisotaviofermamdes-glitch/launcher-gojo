@@ -7,6 +7,49 @@ use std::os::windows::process::CommandExt;
 #[derive(Clone,Debug)]
 pub struct PlayerAuth { pub username:String, pub uuid:String, pub access_token:String }
 
+/// Cria uma identidade offline compatível com o UUID usado pelo Minecraft Java.
+/// Não contacta Microsoft/Mojang nem simula autenticação premium.
+pub fn create_offline_player(username: &str) -> Result<PlayerAuth, String> {
+    let username = username.trim();
+    if !(3..=16).contains(&username.len())
+        || !username.is_ascii()
+        || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return Err("Nickname inválido: usa 3 a 16 letras, números ou _.".into());
+    }
+
+    // UUID.nameUUIDFromBytes("OfflinePlayer:<name>"): MD5 com bits UUID v3.
+    let digest = md5::compute(format!("OfflinePlayer:{username}"));
+    let mut bytes = digest.0;
+    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let uuid = format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32]);
+
+    Ok(PlayerAuth { username: username.to_string(), uuid, access_token: "0".into() })
+}
+
+#[cfg(test)]
+mod offline_profile_tests {
+    use super::*;
+
+    #[test]
+    fn offline_uuid_is_stable_and_well_formed() {
+        let first = create_offline_player("GojoPlayer").unwrap();
+        let second = create_offline_player("GojoPlayer").unwrap();
+        assert_eq!(first.uuid, second.uuid);
+        assert_eq!(first.uuid.len(), 36);
+        assert_eq!(first.username, "GojoPlayer");
+    }
+
+    #[test]
+    fn rejects_invalid_usernames() {
+        assert!(create_offline_player("ab").is_err());
+        assert!(create_offline_player("name with spaces").is_err());
+        assert!(create_offline_player("nome-com-hifen").is_err());
+    }
+}
+
 fn game_root()->Result<PathBuf,String>{Ok(PathBuf::from(std::env::var_os("APPDATA").ok_or("APPDATA não encontrado.")?).join(".minecraft"))}
 fn safe(s:&str)->bool{!s.is_empty()&&s.chars().all(|c|c.is_ascii_alphanumeric()||matches!(c,'.'|'_'|'-'))}
 fn allowed_rules(value:&Value)->bool{
