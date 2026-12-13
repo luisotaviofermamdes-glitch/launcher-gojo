@@ -30,7 +30,7 @@ Não descarregues DLLs individuais de sites de terceiros.
 ## Funcionalidades atualmente implementadas
 
 - Interface própria com seleção Java / Bedrock.
-- Perfis locais por nickname (não são contas Microsoft).
+- Perfis locais por nickname, com UUID offline estável e lançamento direto do Minecraft Java sem login Microsoft.
 - Preferência de versão Java e memória guardadas em `%APPDATA%\GojoLauncher\settings.json`.
 - Consulta do manifesto oficial de versões Java da Mojang.
 - Atalhos para as pastas `.minecraft`, `mods`, `resourcepacks` e `saves`.
@@ -39,7 +39,7 @@ Não descarregues DLLs individuais de sites de terceiros.
 
 ## Limitações atuais
 
-Este projeto ainda não implementa autenticação Microsoft, instalação autónoma de versões Java, download de bibliotecas/assets nem lançamento direto de uma versão Java. O botão **Jogar** abre a aplicação oficial instalada. Um nickname local não substitui uma conta Microsoft válida.
+O modo **Perfil Local (Offline)** inicia diretamente o Minecraft Java com um UUID offline derivado do nickname e não pede login Microsoft. Funciona em mundos single-player e servidores configurados para aceitar jogadores offline; servidores premium/autenticados continuam a exigir uma conta Microsoft válida. O lançamento direto instala/verifica os ficheiros da versão e as bibliotecas/assets necessários.
 
 
 ## Versão Android (Minecraft Java)
