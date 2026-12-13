@@ -549,10 +549,16 @@ struct GojoLauncher {
     mod_version_filter: String,
     installed_mod_profiles: Vec<String>,
     selected_mod_profile: String,
+    client_game_versions: Vec<String>,
+    client_game_version: String,
+    client_version_filter: String,
+    client_selected: String,
+    client_install_receiver: Option<Receiver<Result<String, String>>>,
+    client_installing: bool,
 }
 
 impl Default for GojoLauncher {
-    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, active_tab: "home".into(), loader_versions: Vec::new(), mod_game_versions: vec!["1.21.11".into()], mod_game_version: "1.21.11".into(), mod_version_filter: "all".into(), installed_mod_profiles: installed_loader_profiles(), selected_mod_profile: String::new() } }
+    fn default() -> Self { Self { settings: load_settings(), status: "Escolhe uma edição para começar.".into(), available_versions: vec!["1.21.11".into()], launch_receiver: None, launching: false, selected_java_major: 21, java_install_receiver: None, java_installing: false, version_filter: "release".into(), mod_query: String::new(), mod_loader: "fabric".into(), mod_results: Vec::new(), mod_search_receiver: None, mod_install_receiver: None, mod_busy: false, loader_install_receiver: None, loader_installing: false, active_tab: "home".into(), loader_versions: Vec::new(), mod_game_versions: vec!["1.21.11".into()], mod_game_version: "1.21.11".into(), mod_version_filter: "all".into(), installed_mod_profiles: installed_loader_profiles(), selected_mod_profile: String::new(), client_game_versions: vec!["1.21.11".into()], client_game_version: "1.21.11".into(), client_version_filter: "release".into(), client_selected: "Lunar Client".into(), client_install_receiver: None, client_installing: false } }
 }
 
 impl eframe::App for GojoLauncher {
@@ -570,6 +576,20 @@ impl eframe::App for GojoLauncher {
                 self.status = "A instalação do Java terminou inesperadamente.".into();
                 self.java_installing = false;
                 self.java_install_receiver = None;
+            }
+            Some(Err(mpsc::TryRecvError::Empty)) | None => {}
+        }
+        let client_install_result = self.client_install_receiver.as_ref().map(|receiver| receiver.try_recv());
+        match client_install_result {
+            Some(Ok(result)) => {
+                self.status = match result { Ok(message) => message, Err(error) => format!("Erro ao preparar cliente: {error}") };
+                self.client_installing = false;
+                self.client_install_receiver = None;
+            }
+            Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                self.status = "A preparação do cliente terminou inesperadamente.".into();
+                self.client_installing = false;
+                self.client_install_receiver = None;
             }
             Some(Err(mpsc::TryRecvError::Empty)) | None => {}
         }
@@ -973,36 +993,38 @@ impl eframe::App for GojoLauncher {
             ui.add_space(10.0);
             } else if self.active_tab == "clients" {
                 ui.add_space(12.0);
-                ui.heading("CATÁLOGO DE CLIENTES E LAUNCHERS");
-                ui.label("Escolhe um cliente para Minecraft Java. O botão abre o site oficial para descarregar o instalador seguro.");
-                ui.label(egui::RichText::new("Nota: estes programas são independentes; o Gojo não os instala nem os executa automaticamente.").small().color(egui::Color32::from_rgb(180, 170, 205)));
+                ui.heading("CLIENTES + VERSÕES DO MINECRAFT");
+                ui.label("Escolhe um cliente e prepara a versão base do Minecraft com ficheiros, bibliotecas, assets e Java compatível.");
+                ui.label(egui::RichText::new("Importante: Lunar, Badlion, Feather e outros clientes proprietários precisam do instalador/conta próprios. O Gojo prepara o Minecraft base; não copia nem instala ficheiros privados desses clientes.").small().color(egui::Color32::from_rgb(220, 190, 130)));
                 ui.add_space(8.0);
-                let clients: [(&str, &str, &str, &str); 12] = [
-                    ("Lunar Client", "Cliente PvP com mods integrados e opções de desempenho.", "https://www.lunarclient.com/download", "CLIENTE"),
-                    ("Badlion Client", "Cliente com mods, HUD e ferramentas para PvP.", "https://www.badlion.net/minecraft-client", "CLIENTE"),
-                    ("Feather Client", "Cliente personalizável com mods e funcionalidades sociais.", "https://feathermc.com/", "CLIENTE"),
-                    ("Laby Client", "Antigo LabyMod; muitos mods integrados e suporte a Fabric.", "https://laby.net/client", "CLIENTE"),
-                    ("Prism Launcher", "Launcher open-source para instâncias, mods e modpacks.", "https://prismlauncher.org/download/", "LAUNCHER"),
-                    ("Modrinth App", "Launcher para instalar mods e modpacks do Modrinth.", "https://modrinth.com/app", "LAUNCHER"),
-                    ("CurseForge", "Launcher para modpacks e mods do CurseForge.", "https://www.curseforge.com/download/app", "LAUNCHER"),
-                    ("ATLauncher", "Launcher com catálogo de modpacks e várias plataformas.", "https://atlauncher.com/downloads", "LAUNCHER"),
-                    ("GDLauncher", "Launcher para gerir instâncias e modpacks.", "https://gdlauncher.com/", "LAUNCHER"),
-                    ("SKlauncher", "Launcher alternativo para gerir versões e perfis.", "https://skmedix.pl/", "LAUNCHER"),
-                    ("MultiMC", "Launcher open-source para várias instâncias separadas.", "https://multimc.org/", "LAUNCHER"),
-                    ("FTB App", "Launcher oficial da equipa Feed The Beast para modpacks.", "https://www.feed-the-beast.com/ftb-app", "LAUNCHER"),
+                let clients: [(&str, &str, &str); 12] = [
+                    ("Lunar Client", "https://www.lunarclient.com/download", "Cliente PvP com mods integrados."),
+                    ("Badlion Client", "https://www.badlion.net/minecraft-client", "Cliente PvP com HUD e mods."),
+                    ("Feather Client", "https://feathermc.com/", "Cliente personalizável."),
+                    ("Laby Client", "https://laby.net/client", "Cliente com mods e funcionalidades sociais."),
+                    ("Prism Launcher", "https://prismlauncher.org/download/", "Launcher open-source de instâncias."),
+                    ("Modrinth App", "https://modrinth.com/app", "Launcher de mods e modpacks."),
+                    ("CurseForge", "https://www.curseforge.com/download/app", "Launcher de modpacks."),
+                    ("ATLauncher", "https://atlauncher.com/downloads", "Launcher de modpacks."),
+                    ("GDLauncher", "https://gdlauncher.com/", "Launcher de instâncias e modpacks."),
+                    ("SKlauncher", "https://skmedix.pl/", "Launcher alternativo."),
+                    ("MultiMC", "https://multimc.org/", "Launcher open-source."),
+                    ("FTB App", "https://www.feed-the-beast.com/ftb-app", "Launcher Feed The Beast."),
                 ];
-                egui::Grid::new("gojo_clients_grid").num_columns(2).spacing([12.0, 12.0]).show(ui, |ui| {
-                    for (index, (name, description, url, kind)) in clients.iter().enumerate() {
+                egui::Grid::new("gojo_clients_grid").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
+                    for (index, (name, _url, description)) in clients.iter().enumerate() {
                         ui.group(|ui| {
-                            ui.set_min_width(260.0);
+                            ui.set_min_width(250.0);
                             ui.horizontal(|ui| {
-                                ui.strong(*name);
-                                ui.label(egui::RichText::new(*kind).small().color(egui::Color32::from_rgb(169, 153, 255)));
+                                ui.radio_value(&mut self.client_selected, (*name).to_string(), *name);
+                                if self.client_selected == *name {
+                                    ui.label(egui::RichText::new("SELECIONADO").small().color(egui::Color32::from_rgb(169, 153, 255)));
+                                }
                             });
                             ui.label(*description);
-                            if ui.button(format!("⬇ Descarregar {}", name)).clicked() {
+                            if ui.button(format!("Site oficial: {name}")).clicked() {
                                 self.status = match open_url(url) {
-                                    Ok(()) => format!("A abrir o site oficial de {name} para descarregar."),
+                                    Ok(()) => format!("A abrir o site oficial de {name}."),
                                     Err(error) => error,
                                 };
                             }
@@ -1010,8 +1032,72 @@ impl eframe::App for GojoLauncher {
                         if index % 2 == 1 { ui.end_row(); }
                     }
                 });
-                ui.add_space(10.0);
-                ui.label("Descarrega sempre a partir do site oficial. Alguns clientes podem exigir uma conta Minecraft Java comprada e autenticação Microsoft.");
+                ui.separator();
+                ui.heading(format!("Preparar Minecraft para {}", self.client_selected));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Tipo:");
+                    egui::ComboBox::from_id_salt("client_version_filter")
+                        .selected_text(match self.client_version_filter.as_str() {
+                            "release" => "Release",
+                            "snapshot" => "Snapshot",
+                            "old_beta" => "Beta",
+                            "old_alpha" => "Alpha",
+                            _ => "Todas",
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.client_version_filter, "release".into(), "Release");
+                            ui.selectable_value(&mut self.client_version_filter, "snapshot".into(), "Snapshot");
+                            ui.selectable_value(&mut self.client_version_filter, "old_beta".into(), "Beta");
+                            ui.selectable_value(&mut self.client_version_filter, "old_alpha".into(), "Alpha");
+                            ui.selectable_value(&mut self.client_version_filter, "all".into(), "Todas");
+                        });
+                    if ui.button("↻ Carregar todas as versões").clicked() {
+                        let result = if self.client_version_filter == "all" {
+                            fetch_all_versions()
+                        } else {
+                            fetch_versions(&self.client_version_filter)
+                        };
+                        match result {
+                            Ok(versions) => {
+                                self.client_game_versions = versions;
+                                if !self.client_game_versions.contains(&self.client_game_version) {
+                                    if let Some(first) = self.client_game_versions.first() {
+                                        self.client_game_version = first.clone();
+                                    }
+                                }
+                                self.status = format!("{} versões encontradas no manifesto oficial da Mojang.", self.client_game_versions.len());
+                            }
+                            Err(error) => self.status = error,
+                        }
+                    }
+                });
+                egui::ComboBox::from_id_salt("client_game_version")
+                    .selected_text(&self.client_game_version)
+                    .show_ui(ui, |ui| {
+                        for version in &self.client_game_versions {
+                            ui.selectable_value(&mut self.client_game_version, version.clone(), version);
+                        }
+                    });
+                let install_label = if self.client_installing { "A PREPARAR JOGO..." } else { "⬇ INSTALAR VERSÃO + BIBLIOTECAS + ASSETS + JAVA" };
+                if ui.add_enabled(!self.client_installing, egui::Button::new(egui::RichText::new(install_label).strong()).min_size(egui::vec2(ui.available_width(), 46.0))).clicked() {
+                    let version = self.client_game_version.clone();
+                    self.client_installing = true;
+                    self.status = format!("A preparar Minecraft {version}: cliente oficial, bibliotecas, assets e Java...");
+                    let (sender, receiver) = mpsc::channel();
+                    self.client_install_receiver = Some(receiver);
+                    std::thread::spawn(move || {
+                        let result = crate::installer::install_complete_java_version(&version)
+                            .and_then(|_| {
+                                let java_major = if version.starts_with("1.21") || version.starts_with("1.20.5") { 21 }
+                                    else if version.starts_with("1.18") || version.starts_with("1.19") || version.starts_with("1.20") { 17 }
+                                    else if version.starts_with("1.17") { 16 } else { 8 };
+                                crate::java_launcher::install_java_major(java_major)
+                                    .map(|_| format!("Minecraft {version} preparado com bibliotecas, assets e Java {java_major}. Para clientes proprietários, conclui também a instalação no respetivo site/app oficial."))
+                            });
+                        let _ = sender.send(result);
+                    });
+                }
+                ui.label("Inclui versões Release, Snapshot, Beta e Alpha publicadas pela Mojang. Algumas versões antigas podem não funcionar com todos os clientes modernos.");
             } else {
             ui.group(|ui| {
                 ui.heading("JOGAR COM MODS");
