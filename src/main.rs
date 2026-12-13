@@ -1012,7 +1012,7 @@ impl eframe::App for GojoLauncher {
                     ("FTB App", "https://www.feed-the-beast.com/ftb-app", "Launcher Feed The Beast."),
                 ];
                 egui::Grid::new("gojo_clients_grid").num_columns(2).spacing([12.0, 10.0]).show(ui, |ui| {
-                    for (index, (name, _url, description)) in clients.iter().enumerate() {
+                    for (index, (name, url, description)) in clients.iter().enumerate() {
                         ui.group(|ui| {
                             ui.set_min_width(250.0);
                             ui.horizontal(|ui| {
