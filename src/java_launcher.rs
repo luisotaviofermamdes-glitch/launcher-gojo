@@ -277,8 +277,9 @@ pub fn build_java_command(version_id:&str,auth:&PlayerAuth,ram_gb:u32)->Result<C
  #[cfg(target_os = "windows")]
  cmd.creation_flags(0x08000000);
  // G1GC costuma oferecer pausas mais estáveis sem consumir memória excessiva em portáteis.
- cmd.arg(format!("-Xmx{}G",ram_gb.clamp(1,8)))
-  .args(["-XX:+UseG1GC","-XX:+ParallelRefProcEnabled","-XX:MaxGCPauseMillis=100","-XX:+DisableExplicitGC","-XX:G1ReservePercent=20"])
+ cmd.args(["-Xms512M"])
+  .arg(format!("-Xmx{}G",ram_gb.clamp(1,8)))
+  .args(["-XX:+UseG1GC","-XX:+ParallelRefProcEnabled","-XX:MaxGCPauseMillis=100","-XX:+DisableExplicitGC","-XX:G1ReservePercent=20","-XX:+UseStringDeduplication"])
   .arg(format!("-Djava.library.path={}",natives.display()));
  let jvm=arg_strings(&meta["arguments"]["jvm"]);
  for arg in jvm{cmd.arg(replace_tokens(&arg,&values));}
